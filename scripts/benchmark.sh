@@ -6,6 +6,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -R Package.swift Sources Tests "$tmp/"
 cp scripts/Benchmark.swift "$tmp/Tests/UpdateScoutTests/"
+if [[ -d .build/verified-sparkle ]]; then
+    mkdir -p "$tmp/.build"
+    ditto .build/verified-sparkle "$tmp/.build/verified-sparkle"
+fi
 cd "$tmp"
 sed -i '' -e 's/private func performScan/func performScan/' \
     -e 's/settings.lastScanDate = now/\/\/ benchmark/' \

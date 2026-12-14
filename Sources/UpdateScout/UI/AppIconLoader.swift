@@ -1,3 +1,4 @@
+import ScoutCore
 import AppKit
 import SwiftUI
 

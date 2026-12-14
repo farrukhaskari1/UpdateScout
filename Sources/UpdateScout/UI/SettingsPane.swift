@@ -34,6 +34,14 @@ struct SettingsPane: View {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
                 sources
                 behaviour
+                SettingsSection(title: "Update Scout releases") {
+                    if let updater = SelfUpdate.shared.controller {
+                        Button("Check for Update Scout Updates…") { updater.checkForUpdates(nil) }
+                    } else {
+                        Link("View releases on GitHub", destination: URL(string: "https://github.com/farrukhaskari1/UpdateScout/releases")!)
+                        Text("Self-updates require a release build with a publisher key.").font(.caption)
+                    }
+                }
                 caching
                 appearance
                 automaticLookup

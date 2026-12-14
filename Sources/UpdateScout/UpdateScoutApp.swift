@@ -129,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu bar only — no Dock icon, no main window.
         NSApp.setActivationPolicy(.accessory)
+        SelfUpdate.shared.start()
 
         // Recovering the login shell's PATH costs a subprocess; do it before the
         // first menu open so the Settings pane doesn't stutter.

@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_NAME="Update Scout"
 BUILD_PRODUCT_NAME="UpdateScout"
 EXECUTABLE_NAME="Update Scout"
-DIST="$ROOT/dist"
+DIST="${UPDATE_SCOUT_DIST:-$ROOT/dist}"
 BUNDLE="$DIST/$APP_NAME.app"
 INSTALL=false
 UNIVERSAL=false
@@ -35,7 +35,7 @@ BUILD_ARGS=(-c release)
 if [[ "$UNIVERSAL" == true ]]; then
   BUILD_ARGS+=(--arch arm64 --arch x86_64)
 fi
-swift build "${BUILD_ARGS[@]}"
+swift build "${BUILD_ARGS[@]}" --product UpdateScout
 
 # `tail -n 1` guards against SwiftPM occasionally putting resolution chatter
 # on stdout ahead of the path.
@@ -62,6 +62,22 @@ STAGE="$STAGE_ROOT/$APP_NAME.app"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
 cp "$BINARY" "$STAGE/Contents/MacOS/$EXECUTABLE_NAME"
 cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
+cp "$ROOT/Resources/Sparkle-LICENSE.txt" "$STAGE/Contents/Resources/"
+FRAMEWORK="$(dirname "$BINARY")/Sparkle.framework"
+[[ -d "$FRAMEWORK" ]] || FRAMEWORK="$(find "$ROOT/.build" -type d -name Sparkle.framework -print -quit)"
+[[ -d "$FRAMEWORK" ]] || { echo "Missing Sparkle.framework" >&2; exit 1; }
+mkdir -p "$STAGE/Contents/Frameworks"
+ditto --norsrc "$FRAMEWORK" "$STAGE/Contents/Frameworks/Sparkle.framework"
+if ! otool -l "$BINARY" | grep -F 'path @executable_path/../Frameworks ' >/dev/null; then
+  install_name_tool -add_rpath '@executable_path/../Frameworks' "$STAGE/Contents/MacOS/$EXECUTABLE_NAME"
+fi
+if [[ -n "${SPARKLE_PUBLIC_KEY:-}" && "$SIGN_IDENTITY" != "-" ]]; then
+  INFO="$STAGE/Contents/Info.plist"
+  plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$INFO"
+  plutil -insert SUFeedURL -string "https://github.com/farrukhaskari1/UpdateScout/releases/latest/download/appcast.xml" "$INFO"
+  plutil -insert SUEnableAutomaticChecks -bool YES "$INFO"
+  plutil -insert SUAutomaticallyUpdate -bool NO "$INFO"
+fi
 printf 'APPL????' > "$STAGE/Contents/PkgInfo"
 
 # Info.plist already names AppIcon; regenerate the .icns if it went missing.
@@ -86,7 +102,7 @@ fi
 codesign "${SIGN_ARGS[@]}" "$STAGE" \
   || { echo "Could not sign the app bundle" >&2; exit 1; }
 
-codesign --verify --strict "$STAGE" \
+codesign --verify --deep --strict "$STAGE" \
   || { echo "Signature did not verify" >&2; exit 1; }
 
 if [[ "$INSTALL" == true ]]; then

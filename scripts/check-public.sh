@@ -17,6 +17,7 @@ scan() {
     -not -path './.git/*' \
     -not -path './.build/*' \
     -not -path './dist/*' \
+    -not -path './Resources/Sparkle-LICENSE.txt' \
     -not -path './scripts/check-public.sh' \
     -print0 | xargs -0 grep -I -l -E "$pattern" 2>/dev/null || true)"
 
@@ -28,6 +29,8 @@ scan() {
 }
 
 scan "a possible credential" "$common_secret_pattern"
+# Sparkle's unmodified upstream copyright includes the author's address.
+echo "389a4e4e9a32f059775b13a06e25a591445ba229d2838d26dd3e7c0c45127cfe  Resources/Sparkle-LICENSE.txt" | shasum -a 256 -c -
 scan "a personal path or email address" "$personal_data_pattern"
 
 risky_files="$(find . -type f \
