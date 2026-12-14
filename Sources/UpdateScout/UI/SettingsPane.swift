@@ -33,6 +33,7 @@ struct SettingsPane: View {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
                 sources
                 behaviour
+                caching
                 appearance
                 automaticLookup
                 customTools
@@ -108,6 +109,28 @@ struct SettingsPane: View {
             }
             .padding(.top, Theme.Space.tight)
         }
+    }
+
+    private func retention(_ title: String, _ value: Binding<Int>) -> some View {
+        Picker(title, selection: value) {
+            Text("Always check").tag(0)
+            ForEach(intervals, id: \.self) { Text(label(for: $0)).tag($0) }
+        }.frame(maxWidth: 360, alignment: .leading)
+    }
+
+    private var caching: some View {
+        SettingsSection(title: "Discovery and caching") {
+            Toggle("Match unsupported apps against the public Homebrew catalog", isOn: $settings.policy.discover)
+            Toggle("Check matched GitHub repositories for newer releases", isOn: $settings.policy.gitHub)
+                .disabled(!settings.policy.discover)
+            Text("Catalog matching stays on this Mac. GitHub receives repository names only when enabled. Changes apply on the next scan.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            retention("App catalog", $settings.policy.catalog)
+            retention("Homebrew formulae", $settings.policy.formula)
+            retention("macOS patches", $settings.policy.patches)
+            retention("Major upgrades", $settings.policy.installers)
+            Text("Check Now bypasses these intervals.").foregroundStyle(.secondary)
+        }.font(Theme.Font.caption).toggleStyle(.checkbox)
     }
 
     private var appearance: some View {

@@ -9,7 +9,12 @@ struct HomebrewProvider: CaskInventoryProvider {
     private var prepared = false
     private var refreshIssue: ScanIssue?
 
-    init(forceRefresh: Bool = false) { self.forceRefresh = forceRefresh }
+    private let minutes: Int
+
+    init(forceRefresh: Bool = false, minutes: Int = 60) {
+        self.forceRefresh = forceRefresh
+        self.minutes = minutes
+    }
 
     let kind: SourceKind = .homebrewFormula
     var isAvailable: Bool { Shell.has("brew") }
@@ -97,7 +102,7 @@ struct HomebrewProvider: CaskInventoryProvider {
             )
             let installed = Self.installedRequestedFormulae(from: inventoryData)
                 .filter { !alreadyReported.contains($0.name) }
-            if !installed.isEmpty, let latestVersions = await Registries.homebrewFormulaVersions(force: forceRefresh) {
+            if !installed.isEmpty, let latestVersions = await Registries.homebrewFormulaVersions(force: forceRefresh, minutes: minutes) {
                 let fresh = installed.compactMap { formula -> UpdateItem? in
                     guard let latest = latestVersions[formula.name],
                           Version.isNewer(latest, than: formula.version)

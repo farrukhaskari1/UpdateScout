@@ -219,6 +219,10 @@ struct SparkleAppProvider: UpdateProvider {
     let deduplicateHomebrewCasks: Bool
     let coveredGitHubBundleIDs: Set<String>
     let macAppStoreCoverageEnabled: Bool
+    var discover = true
+    var discoverGitHub = false
+    var force = false
+    var catalogMinutes = 720
     var isAvailable: Bool { true }
 
     private struct FeedCheck: Sendable {
@@ -356,8 +360,23 @@ struct SparkleAppProvider: UpdateProvider {
             excludeMacAppStoreReceipts: macAppStoreCoverageEnabled
         )
         let allChecks = checks + vendorChecks
-        let issues = allChecks.compactMap(\.issue) + Self.uncoveredIssues(for: uncovered)
-        return ScanResult(items: allChecks.compactMap(\.item), issues: issues)
+        var result = ScanResult(items: allChecks.compactMap(\.item), issues: allChecks.compactMap(\.issue))
+        if discover && !uncovered.isEmpty && !Task.isCancelled,
+           let catalog = await ReleaseDiscovery.catalog(force: force, minutes: catalogMinutes) {
+            result.discoveries = await catalog.resolve(uncovered, github: discoverGitHub)
+        }
+        for app in uncovered {
+            guard let match = result.discoveries[app.path] else {
+                result.issues += Self.uncoveredIssues(for: [app])
+                continue
+            }
+            if Version.isNewer(match.version, than: app.shortVersion) {
+                result.items.append(UpdateItem(source: kind, name: app.name,
+                    installedVersion: app.shortVersion, latestVersion: match.version,
+                    upgradeCommand: nil, infoURL: match.homepage, ignoreKey: app.bundleID, iconPath: app.path))
+            }
+        }
+        return result
     }
 
     /// Inventory entries that no enabled built-in app provider can verify.

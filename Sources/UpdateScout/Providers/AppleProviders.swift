@@ -64,7 +64,7 @@ struct SystemUpdateProvider: UpdateProvider {
         case patches = "--list"
         case installers = "--list-full-installers"
 
-        var interval: TimeInterval { self == .patches ? 2 * 3600 : 12 * 3600 }
+
     }
 
     // Keep executable results in memory only. Each store owns one schedule.
@@ -76,9 +76,9 @@ struct SystemUpdateProvider: UpdateProvider {
 
         private var entries: [Check: Entry] = [:]
 
-        func lookup(_ check: Check, at now: Date, force: Bool) -> Entry? {
+        func lookup(_ check: Check, at now: Date, force: Bool, minutes: Int) -> Entry? {
             guard !force, let entry = entries[check],
-                  (0..<check.interval).contains(now.timeIntervalSince(entry.date))
+                  (0..<Double(max(0, minutes)) * 60).contains(now.timeIntervalSince(entry.date))
             else { return nil }
             return entry
         }
@@ -91,6 +91,8 @@ struct SystemUpdateProvider: UpdateProvider {
 
     var schedule = Schedule()
     var forceRefresh = false
+    var patchMinutes = 120
+    var installerMinutes = 720
     var now: @Sendable () -> Date = { .now }
     var run: @Sendable (Check) async -> CommandResult? = { check in
         await Shell.runRawAsync(executable: "/usr/sbin/softwareupdate",
@@ -108,7 +110,8 @@ struct SystemUpdateProvider: UpdateProvider {
     }
 
     private func check(_ check: Check, installed: String) async -> ScanResult {
-        if let entry = await schedule.lookup(check, at: now(), force: forceRefresh) {
+        if let entry = await schedule.lookup(check, at: now(), force: forceRefresh,
+                                              minutes: check == .patches ? patchMinutes : installerMinutes) {
             return ScanResult(items: entry.items, reusedChecks: [check: entry.date])
         }
         guard !Task.isCancelled else { return ScanResult() }

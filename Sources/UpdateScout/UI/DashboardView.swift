@@ -4,6 +4,7 @@ import AppKit
 enum DashboardPage: String, CaseIterable, Identifiable {
     static let defaultsKey = "dashboardPage"
     case apps
+    case history
     case timings
     case settings
 
@@ -11,6 +12,7 @@ enum DashboardPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .apps: "Installed Apps"
+        case .history: "History"
         case .timings: "Scan Times"
         case .settings: "Settings"
         }
@@ -30,13 +32,15 @@ struct DashboardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 390)
+            .frame(width: 480)
             .padding()
 
             Divider()
 
             if page == DashboardPage.settings.rawValue {
                 SettingsPane()
+            } else if page == DashboardPage.history.rawValue {
+                HistoryView()
             } else if page == DashboardPage.timings.rawValue {
                 ScanTimesView()
             } else {
@@ -49,6 +53,7 @@ struct DashboardView: View {
 
 @MainActor
 private struct InstalledAppsView: View {
+    @EnvironmentObject private var store: UpdateStore
     @ObservedObject private var settings = UserSettings.shared
     @State private var apps: [InstalledApp] = []
     @State private var configuredGitHubIDs: Set<String> = []
@@ -103,12 +108,12 @@ private struct InstalledAppsView: View {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        Label("Check All Apps", systemImage: "sparkles")
+                        Label("Check Unverified Apps", systemImage: "sparkles")
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(isLoading || apps.isEmpty || isCheckingAll)
-                .help("Check every installed app with \(settings.bulkLookupProvider.title)")
+                .help("Check unresolved apps with \(settings.bulkLookupProvider.title)")
 
                 TextField("Search apps", text: $query)
                     .textFieldStyle(.roundedBorder)
@@ -158,6 +163,9 @@ private struct InstalledAppsView: View {
 
                         Spacer()
 
+                        if let match = store.discoveries[app.path] {
+                            Link("Source", destination: match.homepage)
+                        }
                         if let search = WebSearch.releaseURL(for: app.name) {
                             Link("Search Web", destination: search)
                                 .controlSize(.small)
@@ -322,6 +330,9 @@ private struct InstalledAppsView: View {
 
     /// How this app keeps itself current, or nil if nothing we know about does.
     private func updateMechanism(for app: InstalledApp) -> String? {
+        if let match = store.discoveries[app.path] {
+            return "\(match.confidence) · latest \(match.version)"
+        }
         if app.feedURL?.scheme?.lowercased() == "https" { return "automatic update feed" }
         if Registries.officialAppBundleIDs.contains(app.bundleID) { return "official vendor releases" }
         if FileManager.default.fileExists(atPath: "\(app.path)/Contents/_MASReceipt/receipt") {

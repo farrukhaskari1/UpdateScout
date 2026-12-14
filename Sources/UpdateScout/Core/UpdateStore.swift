@@ -58,21 +58,41 @@ final class UpdateStore: ObservableObject {
         }
     }
 
+    var discoveries: [String: ReleaseDiscovery.Match] {
+        settings.policy.discover ? lastResult.discoveries : [:]
+    }
+
+    @Published private(set) var activity = ScanCache.load([ActivityEntry].self, from: ActivityEntry.file) ?? []
+
+    func clearActivity() {
+        activity = []
+        ScanCache.save(activity, to: ActivityEntry.file, evenIfCancelled: true)
+    }
+
+    private func log(_ entry: ActivityEntry) {
+        guard UserDefaults.standard.object(forKey: "recordActivity") as? Bool != false else { return }
+        activity = [entry] + activity.prefix(99)
+        ScanCache.save(activity, to: ActivityEntry.file, evenIfCancelled: true)
+    }
+
     private var systemSchedule = SystemUpdateProvider.Schedule()
     private var providerEnvironment = ProviderEnvironment()
 
     /// Every provider, in the order they're offered in Settings.
     private func allProviders(force: Bool = false) -> [any UpdateProvider] {
         [
-            SystemUpdateProvider(schedule: systemSchedule, forceRefresh: force),
-            HomebrewProvider(forceRefresh: force),
+            SystemUpdateProvider(schedule: systemSchedule, forceRefresh: force,
+                                 patchMinutes: settings.policy.patches, installerMinutes: settings.policy.installers),
+            HomebrewProvider(forceRefresh: force, minutes: settings.policy.formula),
             SparkleAppProvider(
                 ignoredBundleIDs: settings.ignoredBundleIDs,
                 deduplicateHomebrewCasks: settings.isEnabled(.homebrewCask),
                 coveredGitHubBundleIDs: settings.isEnabled(.githubApp)
                     ? providerEnvironment.configuredGitHubIDs
                     : [],
-                macAppStoreCoverageEnabled: settings.isEnabled(.macAppStore) && providerEnvironment.masInstalled
+                macAppStoreCoverageEnabled: settings.isEnabled(.macAppStore) && providerEnvironment.masInstalled,
+                discover: settings.policy.discover, discoverGitHub: settings.policy.gitHub,
+                force: force, catalogMinutes: settings.policy.catalog
             ),
             GitHubAppProvider(ignoredBundleIDs: settings.ignoredBundleIDs),
             MacAppStoreProvider(),
@@ -275,6 +295,8 @@ final class UpdateStore: ObservableObject {
         let now = Date.now
         lastScan = now
         settings.lastScanDate = now
+        log(.scan(reports, seconds: scanSeconds ?? 0, count: items.count,
+                  previous: activity.first(where: { $0.seconds != nil })?.seconds))
         if !collected.issues.contains(where: { $0.severity == .failed }) {
             ScanCache.save(ScanSnapshot(date: now, items: items), to: ScanSnapshot.file)
         }
@@ -470,6 +492,11 @@ final class UpdateStore: ObservableObject {
         for (index, item) in runnable.enumerated() {
             guard !Task.isCancelled, let command = item.upgradeCommand else { break }
             updateStates[command] = .running
+            defer {
+                // Cancellation must still leave a record after the command returns.
+                let state = Task.isCancelled ? UpdateExecutionState.stopped("") : updateStates[command] ?? .idle
+                log(.update(item, state: state))
+            }
             let progress = UpdateProgress(
                 completed: index,
                 total: runnable.count,

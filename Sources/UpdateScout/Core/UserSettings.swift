@@ -28,6 +28,23 @@ final class UserSettings: ObservableObject {
         static let customAIModel = "customAIModel"
     }
 
+    struct Policy: Codable, Equatable {
+        var discover = true
+        var gitHub = false
+        var formula = 60
+        var patches = 120
+        var installers = 720
+        var catalog = 720
+    }
+
+    @Published var policy: Policy = {
+        guard let data = UserDefaults.standard.data(forKey: "scanPolicy"),
+              let value = try? JSONDecoder().decode(Policy.self, from: data) else { return Policy() }
+        return value
+    }() {
+        didSet { defaults.set(try? JSONEncoder().encode(policy), forKey: "scanPolicy") }
+    }
+
     private let defaults = UserDefaults.standard
 
     /// pip is off by default because it can target an externally-managed Python.

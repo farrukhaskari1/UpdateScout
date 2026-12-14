@@ -8,8 +8,8 @@ enum ScanCache {
         return try? JSONDecoder().decode(type, from: data)
     }
 
-    static func save<T: Encodable>(_ value: T, to url: URL) {
-        guard !Task.isCancelled, let data = try? JSONEncoder().encode(value) else { return }
+    static func save<T: Encodable>(_ value: T, to url: URL, evenIfCancelled: Bool = false) {
+        guard !Task.isCancelled || evenIfCancelled, let data = try? JSONEncoder().encode(value) else { return }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -54,7 +54,7 @@ struct FormulaIndex: Codable, Sendable {
     let etag: String?
     let versions: [String: String]
 
-    func fresh(at now: Date, force: Bool) -> Bool {
-        !force && (0..<3600).contains(now.timeIntervalSince(date))
+    func fresh(at now: Date, force: Bool, minutes: Int = 60) -> Bool {
+        !force && (0..<Double(max(0, minutes)) * 60).contains(now.timeIntervalSince(date))
     }
 }

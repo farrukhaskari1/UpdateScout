@@ -177,9 +177,9 @@ enum Registries {
 
     /// Automatic checks reuse the compact index for an hour. Manual checks
     /// always revalidate, including for releases newer than local brew metadata.
-    static func homebrewFormulaVersions(force: Bool) async -> [String: String]? {
+    static func homebrewFormulaVersions(force: Bool, minutes: Int) async -> [String: String]? {
         let cached = ScanCache.load(FormulaIndex.self, from: FormulaIndex.file)
-        if let cached, cached.fresh(at: .now, force: force) { return cached.versions }
+        if let cached, cached.fresh(at: .now, force: force, minutes: minutes) { return cached.versions }
         guard let url = URL(string: "https://formulae.brew.sh/api/formula.json") else {
             return nil
         }
@@ -248,6 +248,7 @@ enum Registries {
             }
             while let finished = await group.next() {
                 if let finished { results.append(finished) }
+                if Task.isCancelled { group.cancelAll(); break }
                 if index < inputs.count {
                     let input = inputs[index]
                     index += 1
