@@ -4,6 +4,7 @@ import AppKit
 
 enum DashboardPage: String, CaseIterable, Identifiable {
     static let defaultsKey = "dashboardPage"
+    case home
     case apps
     case security
     case history
@@ -14,6 +15,7 @@ enum DashboardPage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .home: "Home"
         case .apps: "Installed Apps"
         case .security: "Security"
         case .history: "History"
@@ -22,41 +24,78 @@ enum DashboardPage: String, CaseIterable, Identifiable {
         case .settings: "Settings"
         }
     }
+
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .apps: "square.stack.3d.up"
+        case .security: "checkmark.shield"
+        case .history: "clock.arrow.circlepath"
+        case .timings: "stopwatch"
+        case .privacy: "hand.raised"
+        case .settings: "gearshape"
+        }
+    }
+
+    /// Sidebar groups: everyday pages, then diagnostics, then settings.
+    static let sidebarSections: [[DashboardPage]] = [
+        [.home, .apps, .security],
+        [.history, .timings, .privacy],
+        [.settings]
+    ]
 }
 
 @MainActor
 struct DashboardView: View {
-    @AppStorage(DashboardPage.defaultsKey) private var page = DashboardPage.apps.rawValue
+    @AppStorage(DashboardPage.defaultsKey) private var page = DashboardPage.home.rawValue
+    @EnvironmentObject private var store: UpdateStore
+    @ObservedObject private var security = SecurityChecks.shared
+
+    private var current: DashboardPage { DashboardPage(rawValue: page) ?? .home }
+
+    private var selection: Binding<DashboardPage?> {
+        Binding(get: { current }, set: { page = ($0 ?? .home).rawValue })
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Page", selection: $page) {
-                ForEach(DashboardPage.allCases) { page in
-                    Text(page.title).tag(page.rawValue)
+        NavigationSplitView {
+            List(selection: selection) {
+                ForEach(DashboardPage.sidebarSections, id: \.self) { section in
+                    Section {
+                        ForEach(section) { item in
+                            Label(item.title, systemImage: item.symbol)
+                                .badge(badge(for: item))
+                                .tag(item as DashboardPage?)
+                        }
+                    }
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 640)
-            .padding()
-
-            Divider()
-
-            if page == DashboardPage.settings.rawValue {
-                SettingsPane()
-            } else if page == DashboardPage.security.rawValue {
-                SecurityView()
-            } else if page == DashboardPage.history.rawValue {
-                HistoryView()
-            } else if page == DashboardPage.timings.rawValue {
-                ScanTimesView()
-            } else if page == DashboardPage.privacy.rawValue {
-                PrivacyView()
-            } else {
-                InstalledAppsView()
-            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+        } detail: {
+            detail
         }
-        .frame(minWidth: 680, minHeight: 520)
+        .frame(minWidth: 860, minHeight: 560)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch current {
+        case .home: HomeView { page = $0.rawValue }
+        case .apps: InstalledAppsView()
+        case .security: SecurityView()
+        case .history: HistoryView()
+        case .timings: ScanTimesView()
+        case .privacy: PrivacyView()
+        case .settings: SettingsPane()
+        }
+    }
+
+    private func badge(for item: DashboardPage) -> Int {
+        switch item {
+        case .home: store.snapshotDate == nil ? store.items.count : 0
+        case .security: security.findings(for: SecurityChecks.candidates(in: store.items))?.count ?? 0
+        default: 0
+        }
     }
 }
 

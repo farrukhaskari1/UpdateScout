@@ -17,7 +17,16 @@ jobs:
       - name: Toolchain
         run: swift --version
       - name: Strict Swift 6 tests
-        run: swift test
+        run: |
+          mkdir -p "$RUNNER_TEMP/previews"
+          SCOUT_PREVIEWS="$RUNNER_TEMP/previews" swift test
+      - name: Upload interface previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interface-previews
+          path: ${{ runner.temp }}/previews
+          if-no-files-found: ignore
       - name: Release build
         run: swift build -c release
       - name: Assemble and verify app bundle

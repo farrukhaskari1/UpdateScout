@@ -160,10 +160,8 @@ struct MenuView: View {
             .filter { $0.upgradeCommand != nil }
         let allRunnable = store.isScanning
             ? []
-            : uniqueRunnableItems(store.items.filter(store.canRunUpdate))
-        let permissionFallbacks = uniqueRunnableItems(
-            store.items.filter { store.updateState(for: $0).isPermissionRequired }
-        )
+            : (store.items.filter(store.canRunUpdate)).uniqueByCommand
+        let permissionFallbacks = (store.items.filter { store.updateState(for: $0).isPermissionRequired }).uniqueByCommand
         let total = allRunnable.count
 
         return HStack(spacing: Theme.Space.row) {
@@ -290,16 +288,6 @@ struct MenuView: View {
 
     private func cancelUpdateConfirmation() {
         withAnimation(.easeInOut(duration: 0.15)) { updatePrompt = nil }
-    }
-
-    /// A single command such as `rustup update` may represent several rows.
-    /// Update All should run it once, not once per reported toolchain.
-    private func uniqueRunnableItems(_ items: [UpdateItem]) -> [UpdateItem] {
-        var commands = Set<String>()
-        return items.filter { item in
-            guard let command = item.upgradeCommand else { return false }
-            return commands.insert(command).inserted
-        }
     }
 
     private func copy(_ item: UpdateItem) {
