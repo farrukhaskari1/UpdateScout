@@ -169,7 +169,7 @@ struct SettingsPane: View {
                 credentialStatus = ""
             }
 
-            Text("Your installed-app names and versions are sent only when you press Check All Apps.")
+            Text("Check Unverified Apps sends unresolved app names and versions to your chosen service after confirmation.")
                 .font(Theme.Font.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
