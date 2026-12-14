@@ -18,5 +18,10 @@ xcrun stapler staple "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 spctl --assess --type execute --verbose=2 "$APP"
 
+# Re-archive so the published zip carries the stapled ticket and passes
+# Gatekeeper without a network check.
+rm -f "$ARCHIVE"
+ditto -c -k --keepParent "$APP" "$ARCHIVE"
+
 echo "Release ready: $APP"
 echo "Archive ready: $ARCHIVE"

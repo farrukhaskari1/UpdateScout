@@ -29,13 +29,13 @@ silently executing privileged changes.
   fuzzy app-name matching.
 - Parallel Homebrew and independent scans, conditional formula catalog requests,
   saved launch results, per-provider timings and per-app browser searches.
+- Failure details and last-success times in Scan Times, a Privacy page listing
+  every command and host a scan may use, stricter checks on elevated commands,
+  and a tag-driven signing and notarization workflow.
 
 ## Next: trust and observability
 
 - Extend the last successful snapshot into a short, user-controlled history.
-- Add last-success history and failure details to the Scan Times view.
-- Add a privacy panel listing every executable, registry, and appcast endpoint a
-  scan may contact.
 - Capture anonymized diagnostics only as an explicit opt-in; local operation stays
   the default.
 

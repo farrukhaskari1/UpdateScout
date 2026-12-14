@@ -5,6 +5,7 @@ enum DashboardPage: String, CaseIterable, Identifiable {
     static let defaultsKey = "dashboardPage"
     case apps
     case timings
+    case privacy
     case settings
 
     var id: String { rawValue }
@@ -12,6 +13,7 @@ enum DashboardPage: String, CaseIterable, Identifiable {
         switch self {
         case .apps: "Installed Apps"
         case .timings: "Scan Times"
+        case .privacy: "Privacy"
         case .settings: "Settings"
         }
     }
@@ -30,7 +32,7 @@ struct DashboardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 390)
+            .frame(width: 480)
             .padding()
 
             Divider()
@@ -39,6 +41,8 @@ struct DashboardView: View {
                 SettingsPane()
             } else if page == DashboardPage.timings.rawValue {
                 ScanTimesView()
+            } else if page == DashboardPage.privacy.rawValue {
+                PrivacyView()
             } else {
                 InstalledAppsView()
             }
@@ -414,6 +418,15 @@ private struct ScanTimesView: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
+                            if report.failed {
+                                let messages = report.result.issues
+                                    .filter { $0.severity == .failed }.map(\.message)
+                                Text(messages.joined(separator: " "))
+                                    .font(.caption).foregroundStyle(.orange)
+                                    .lineLimit(3).textSelection(.enabled)
+                                Text(Self.lastSuccessLabel(store.sourceHealth.entries[report.kind]?.lastSuccess))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
                         Text(report.failed ? "Incomplete" : "\(report.result.items.count) updates")
@@ -424,5 +437,10 @@ private struct ScanTimesView: View {
                 }
             }
         }.padding()
+    }
+
+    static func lastSuccessLabel(_ date: Date?) -> String {
+        guard let date else { return "No successful check recorded yet." }
+        return "Last succeeded \(date.formatted(date: .abbreviated, time: .shortened))."
     }
 }

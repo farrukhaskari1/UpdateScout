@@ -28,6 +28,7 @@ final class UpdateStore: ObservableObject {
     @Published private(set) var reports: [ProviderReport] = []
     @Published private(set) var scanSeconds: Double?
     @Published private(set) var snapshotDate: Date?
+    @Published private(set) var sourceHealth = SourceHealth()
     private var priorResult = ScanResult()
     private var timer: Timer?
     private var scanTask: Task<Void, Never>?
@@ -93,6 +94,7 @@ final class UpdateStore: ObservableObject {
 
     init() {
         lastScan = settings.lastScanDate
+        sourceHealth = ScanCache.load(SourceHealth.self, from: SourceHealth.file) ?? SourceHealth()
         if let snapshot = ScanCache.load(ScanSnapshot.self, from: ScanSnapshot.file) {
             snapshotDate = snapshot.date
             apply(ScanResult(items: snapshot.rows.map(\.item)), final: false)
@@ -255,6 +257,9 @@ final class UpdateStore: ObservableObject {
         progressLabel = "0 of \(usable.count) sources"
         await ScanScheduler.run(usable) { report in
             reports.append(report)
+            sourceHealth.record(report.kind,
+                failures: report.result.issues.filter { $0.severity == .failed }.map(\.message),
+                at: .now)
             finished.insert(report.kind)
             if report.kind == .homebrewFormula { finished.insert(.homebrewCask) }
             collected = collected + report.result
@@ -263,6 +268,7 @@ final class UpdateStore: ObservableObject {
             apply(collected + ScanResult(items: pending), final: false)
         }
         guard !Task.isCancelled else { return }
+        ScanCache.save(sourceHealth, to: SourceHealth.file)
         let elapsed = start.duration(to: .now).components
         scanSeconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         snapshotDate = nil

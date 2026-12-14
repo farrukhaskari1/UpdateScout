@@ -35,3 +35,21 @@ Use this checklist before making the repository public or creating a release.
 Secret scanners reduce risk but cannot prove that a repository is free of every
 kind of sensitive information. A manual review is still required before changing
 repository visibility.
+
+## Release automation
+
+`.github/workflows/release.yml` runs on a `v*` tag (or manually). Without
+signing secrets it builds an unsigned universal app as a dry run. With them it
+runs `release.sh`, then attaches the stapled `UpdateScout.zip` to a **draft**
+release for you to review and publish.
+
+Repository secrets it reads:
+
+| Secret | Value |
+|---|---|
+| `DEVELOPER_ID_P12_BASE64` | Developer ID Application certificate and key, exported as .p12, base64-encoded |
+| `DEVELOPER_ID_P12_PASSWORD` | Password for that .p12 |
+| `DEVELOPER_ID_APPLICATION` | Certificate name, e.g. `Developer ID Application: Name (TEAMID)` |
+| `NOTARY_APPLE_ID` | Apple Account email used for notarization |
+| `NOTARY_TEAM_ID` | Team ID |
+| `NOTARY_APP_PASSWORD` | App-specific password for that Apple Account |

@@ -23,5 +23,5 @@ jobs:
       - name: Assemble and verify app bundle
         run: |
           ./build.sh
-          codesign --verify --deep --strict --verbose=2 dist/UpdateScout.app
-          plutil -lint dist/UpdateScout.app/Contents/Info.plist
+          codesign --verify --deep --strict --verbose=2 "dist/Update Scout.app"
+          plutil -lint "dist/Update Scout.app/Contents/Info.plist"

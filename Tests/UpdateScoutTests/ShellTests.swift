@@ -48,6 +48,28 @@ struct ShellTests {
         #expect(Shell.isPermissionFailure(result))
     }
 
+    @Test
+    func privilegedArgumentsMustBeOneQuotedValue() {
+        #expect(Shell.isSingleQuotedArgument(Shell.quoteArgument("macOS Sequoia 15.6-24G84")))
+        #expect(Shell.isSingleQuotedArgument(Shell.quoteArgument("it's; rm -rf /")))
+        #expect(!Shell.isSingleQuotedArgument("label"))
+        #expect(!Shell.isSingleQuotedArgument("'label'; rm -rf /"))
+        #expect(!Shell.isSingleQuotedArgument("'a' 'b'"))
+        #expect(!Shell.isSingleQuotedArgument("'a'$(id)"))
+        #expect(!Shell.isSingleQuotedArgument(""))
+    }
+
+    @Test
+    func elevatesOnlyTheExpectedSubcommand() {
+        let label = Shell.quoteArgument("macOS Sequoia 15.6-24G84")
+        #expect(Shell.trustedPrivilegedCommand("sudo softwareupdate --install \(label)")
+            == "'/usr/sbin/softwareupdate' --install \(label)")
+        #expect(Shell.trustedPrivilegedCommand("sudo softwareupdate --install \(label); id") == nil)
+        #expect(Shell.trustedPrivilegedCommand("sudo softwareupdate --install unquoted") == nil)
+        #expect(Shell.trustedPrivilegedCommand("sudo softwareupdate --schedule on") == nil)
+        #expect(Shell.trustedPrivilegedCommand("sudo softwareupdate") == nil)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func cancellationTerminatesSubprocess() async {
         let clock = ContinuousClock()

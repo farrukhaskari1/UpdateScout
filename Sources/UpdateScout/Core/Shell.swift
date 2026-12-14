@@ -171,16 +171,28 @@ enum Shell {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .dropFirst("sudo".count)
             .trimmingCharacters(in: .whitespaces)
-        let executables = [
-            "softwareupdate": "/usr/sbin/softwareupdate",
-            "port": "/opt/local/bin/port"
+        // Each elevated tool may run exactly one subcommand with exactly one
+        // argument quoted by `quoteArgument`. Anything else (extra flags, `;`,
+        // `&&`, a second argument) is refused before it reaches a root shell.
+        let executables: [(name: String, path: String, subcommand: String)] = [
+            ("softwareupdate", "/usr/sbin/softwareupdate", "--install"),
+            ("port", "/opt/local/bin/port", "upgrade")
         ]
 
-        for (name, path) in executables where stripped == name || stripped.hasPrefix("\(name) ") {
-            guard isRootOwnedExecutable(path) else { return nil }
-            return quoteArgument(path) + String(stripped.dropFirst(name.count))
+        for tool in executables {
+            let prefix = "\(tool.name) \(tool.subcommand) "
+            guard stripped.hasPrefix(prefix) else { continue }
+            let argument = String(stripped.dropFirst(prefix.count))
+            guard isSingleQuotedArgument(argument), isRootOwnedExecutable(tool.path) else { return nil }
+            return "\(quoteArgument(tool.path)) \(tool.subcommand) \(argument)"
         }
         return nil
+    }
+
+    /// True only for the exact form `quoteArgument` produces: `'…'` segments
+    /// joined by `\'`, with no unquoted text anywhere.
+    static func isSingleQuotedArgument(_ text: String) -> Bool {
+        text.wholeMatch(of: /'[^']*'(\\''[^']*')*/) != nil
     }
 
     private static func isRootOwnedExecutable(_ path: String) -> Bool {

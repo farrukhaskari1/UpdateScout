@@ -1,0 +1,78 @@
+name: Release
+
+# Push a tag like v1.0.0 to build a signed, notarized archive and attach it to
+# a draft GitHub release. Until the signing secrets exist, the same run builds
+# an unsigned universal app as a dry run and creates no release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      HAS_SIGNING: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' && secrets.NOTARY_APP_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Public-release safety
+        run: ./scripts/check-public.sh
+
+      - name: Tests
+        run: swift test
+
+      - name: Dry run (no signing secrets)
+        if: env.HAS_SIGNING != 'true'
+        run: |
+          ./build.sh --universal
+          codesign --verify --deep --strict --verbose=2 "dist/Update Scout.app"
+          lipo -archs "dist/Update Scout.app/Contents/MacOS/Update Scout"
+          echo "::notice::Signing secrets are not set, so no release was created."
+
+      - name: Import Developer ID certificate
+        if: env.HAS_SIGNING == 'true'
+        env:
+          P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          xcrun notarytool store-credentials updatescout-ci \
+            --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" \
+            --password "$NOTARY_APP_PASSWORD" --keychain "$KEYCHAIN"
+
+      - name: Sign, notarize and staple
+        if: env.HAS_SIGNING == 'true'
+        env:
+          DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          NOTARY_PROFILE: updatescout-ci
+        run: ./release.sh
+
+      - name: Create draft release
+        if: env.HAS_SIGNING == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/UpdateScout.zip \
+            --draft --verify-tag --title "Update Scout $GITHUB_REF_NAME" --generate-notes
+
+      - name: Remove signing keychain
+        if: always() && env.HAS_SIGNING == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
