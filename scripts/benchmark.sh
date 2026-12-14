@@ -15,4 +15,7 @@ if [[ -f Sources/UpdateScout/Core/ScanCache.swift ]]; then
     set -- -Xswiftc -DSCOUT_TIMINGS
     sed -i '' 's/URL.cachesDirectory/URL(fileURLWithPath: FileManager.default.currentDirectoryPath)/' Sources/UpdateScout/Core/ScanCache.swift
 fi
+if grep -q 'actor Schedule' Sources/UpdateScout/Providers/AppleProviders.swift; then
+    set -- "$@" -Xswiftc -DSCOUT_SCHEDULE
+fi
 SCOUT_BENCH=1 swift test -c release "$@" --filter liveBenchmark

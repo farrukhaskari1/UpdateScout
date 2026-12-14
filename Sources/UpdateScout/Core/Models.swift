@@ -237,8 +237,11 @@ struct ScanResult: Sendable {
     var items: [UpdateItem] = []
     var issues: [ScanIssue] = []
 
+    var reusedChecks: [SystemUpdateProvider.Check: Date] = [:]
+
     static func + (lhs: ScanResult, rhs: ScanResult) -> ScanResult {
-        ScanResult(items: lhs.items + rhs.items, issues: lhs.issues + rhs.issues)
+        ScanResult(items: lhs.items + rhs.items, issues: lhs.issues + rhs.issues,
+                   reusedChecks: lhs.reusedChecks.merging(rhs.reusedChecks) { _, new in new })
     }
 }
 

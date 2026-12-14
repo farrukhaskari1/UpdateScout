@@ -60,41 +60,79 @@ struct SystemUpdateProvider: UpdateProvider {
     let kind: SourceKind = .macOSSystem
     var isAvailable: Bool { FileManager.default.isExecutableFile(atPath: "/usr/sbin/softwareupdate") }
 
+    enum Check: String, Sendable {
+        case patches = "--list"
+        case installers = "--list-full-installers"
+
+        var interval: TimeInterval { self == .patches ? 2 * 3600 : 12 * 3600 }
+    }
+
+    // Keep executable results in memory only. Each store owns one schedule.
+    actor Schedule {
+        struct Entry: Sendable {
+            let date: Date
+            let items: [UpdateItem]
+        }
+
+        private var entries: [Check: Entry] = [:]
+
+        func lookup(_ check: Check, at now: Date, force: Bool) -> Entry? {
+            guard !force, let entry = entries[check],
+                  (0..<check.interval).contains(now.timeIntervalSince(entry.date))
+            else { return nil }
+            return entry
+        }
+
+        func record(_ check: Check, items: [UpdateItem]?, at now: Date) {
+            guard !Task.isCancelled else { return }
+            entries[check] = items.map { Entry(date: now, items: $0) }
+        }
+    }
+
+    var schedule = Schedule()
+    var forceRefresh = false
+    var now: @Sendable () -> Date = { .now }
+    var run: @Sendable (Check) async -> CommandResult? = { check in
+        await Shell.runRawAsync(executable: "/usr/sbin/softwareupdate",
+                                arguments: [check.rawValue],
+                                timeout: check == .patches ? 300 : 180)
+    }
+
     func scan() async -> ScanResult {
-        guard isAvailable else { return ScanResult() }
-        // A real scan (no `--no-scan`) is the only way to see updates published
-        // since the last one Apple ran, and it is slow — hence the long timeout.
-        guard let result = await Shell.runRawAsync(
-            executable: "/usr/sbin/softwareupdate",
-            arguments: ["--list"],
-            timeout: 300
-        ) else {
-            return issue("Could not run `softwareupdate --list`.")
+        guard isAvailable, !Task.isCancelled else { return ScanResult() }
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let installed = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+        async let patches = check(.patches, installed: installed)
+        async let installers = check(.installers, installed: installed)
+        return await installers + patches
+    }
+
+    private func check(_ check: Check, installed: String) async -> ScanResult {
+        if let entry = await schedule.lookup(check, at: now(), force: forceRefresh) {
+            return ScanResult(items: entry.items, reusedChecks: [check: entry.date])
         }
-        guard result.ok else {
-            return issue((result.stderr + result.stdout).nonEmpty ?? "`softwareupdate --list` failed.")
+        guard !Task.isCancelled else { return ScanResult() }
+        let result = await run(check)
+        guard !Task.isCancelled else { return ScanResult() }
+        let output = result.map { $0.stdout + "\n" + $0.stderr } ?? ""
+        let items: [UpdateItem]?
+        if result?.ok != true {
+            items = nil
+        } else if check == .patches {
+            let parsed = Self.parseListOutput(output, installedOS: installed)
+            items = parsed.isEmpty && !output.contains("No new software available") ? nil : parsed
+        } else if let best = Self.bestFullInstaller(in: output) {
+            items = Self.majorUpgrade(best, installedOS: installed).map { [$0] } ?? []
+        } else {
+            items = nil
         }
-
-        let combined = result.stdout + "\n" + result.stderr
-        var items: [UpdateItem] = []
-        let currentOS = ProcessInfo.processInfo.operatingSystemVersion
-        let installedOS = "\(currentOS.majorVersion).\(currentOS.minorVersion).\(currentOS.patchVersion)"
-
-        // "No new software available" only rules out *patches*. A major upgrade
-        // can still be waiting, so fall through to that check rather than
-        // returning early here.
-        let hasPatches = !combined.contains("No new software available")
-
-        // Entries look like:
-        //   * Label: macOS Sonoma 14.5-23F79
-        //   	Title: macOS Sonoma, Version: 14.5, Size: 6000000KiB, Recommended: YES, Action: restart,
-        let itemsFromList = Self.parseListOutput(hasPatches ? combined : "", installedOS: installedOS)
-        items.append(contentsOf: itemsFromList)
-
-        if let upgrade = await majorUpgrade(installedOS: installedOS) {
-            items.insert(upgrade, at: 0)
+        await schedule.record(check, items: items, at: now())
+        guard let items else {
+            let detail = result.flatMap { $0.ok ? nil : Shell.conciseError(from: $0) }
+            return issue("Could not verify `softwareupdate \(check.rawValue)`. " +
+                         (detail ?? "Try Check Now again."))
         }
-        return ScanResult(items: items, issues: [])
+        return ScanResult(items: items)
     }
 
     static func parseListOutput(_ output: String, installedOS: String) -> [UpdateItem] {
@@ -142,17 +180,8 @@ struct SystemUpdateProvider: UpdateProvider {
     /// it only reports patches within the version you're already on. The full
     /// installer list is the one place the command line admits a new major
     /// release exists.
-    private func majorUpgrade(installedOS: String) async -> UpdateItem? {
-        guard let result = await Shell.runRawAsync(
-            executable: "/usr/sbin/softwareupdate",
-            arguments: ["--list-full-installers"],
-            timeout: 180
-        ), result.ok else { return nil }
-
-        // Lines look like:
-        //   * Title: macOS Sequoia, Version: 15.6, Size: 15181740KiB, Build: 24G84
-        guard let best = Self.bestFullInstaller(in: result.stdout + "\n" + result.stderr) else { return nil }
-
+    private static func majorUpgrade(_ best: (version: String, title: String),
+                                     installedOS: String) -> UpdateItem? {
         guard Version.isNewer(best.version, than: installedOS) else { return nil }
         guard Version.bump(from: installedOS, to: best.version) == .major else { return nil }
 

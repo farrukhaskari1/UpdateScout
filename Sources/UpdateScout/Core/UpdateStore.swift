@@ -58,12 +58,13 @@ final class UpdateStore: ObservableObject {
         }
     }
 
+    private var systemSchedule = SystemUpdateProvider.Schedule()
     private var providerEnvironment = ProviderEnvironment()
 
     /// Every provider, in the order they're offered in Settings.
     private func allProviders(force: Bool = false) -> [any UpdateProvider] {
         [
-            SystemUpdateProvider(),
+            SystemUpdateProvider(schedule: systemSchedule, forceRefresh: force),
             HomebrewProvider(forceRefresh: force),
             SparkleAppProvider(
                 ignoredBundleIDs: settings.ignoredBundleIDs,
@@ -368,6 +369,9 @@ final class UpdateStore: ObservableObject {
         guard !runnable.isEmpty else { return }
 
         isUpdating = true
+        if runnable.contains(where: { $0.source == .macOSSystem }) {
+            systemSchedule = SystemUpdateProvider.Schedule()
+        }
         for item in runnable {
             if let command = item.upgradeCommand { updateStates[command] = .queued }
         }

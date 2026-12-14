@@ -178,7 +178,9 @@ struct MenuHeader: View {
         if store.toolCount > 0 {
             pieces.append("\(store.toolCount) tool\(store.toolCount == 1 ? "" : "s")")
         }
-        if let last = store.lastScan {
+        if store.reports.contains(where: { !$0.result.reusedChecks.isEmpty }) {
+            pieces.append("macOS cache used")
+        } else if let last = store.lastScan {
             pieces.append("checked \(Self.relative.localizedString(for: last, relativeTo: .now))")
         } else if pieces.isEmpty {
             pieces.append("Check your apps and tools for updates")

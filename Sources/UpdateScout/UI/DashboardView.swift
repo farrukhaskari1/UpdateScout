@@ -401,7 +401,20 @@ private struct ScanTimesView: View {
             } else {
                 List(store.reports.sorted { $0.seconds > $1.seconds }, id: \.kind) { report in
                     HStack {
-                        Text(report.kind == .homebrewFormula ? "Homebrew" : report.kind.title)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(report.kind == .homebrewFormula ? "Homebrew" : report.kind.title)
+                            if report.kind == .macOSSystem {
+                                let reused = report.result.reusedChecks
+                                if let date = reused[.patches] {
+                                    Text("Patches cached from \(date.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                if let date = reused[.installers] {
+                                    Text("Major upgrades cached from \(date.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         Spacer()
                         Text(report.failed ? "Incomplete" : "\(report.result.items.count) updates")
                             .foregroundStyle(.secondary)
