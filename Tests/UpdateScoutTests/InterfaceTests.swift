@@ -10,8 +10,11 @@ struct InterfaceTests {
         let store = UpdateStore()
         let views: [(String, AnyView, CGFloat, CGFloat)] = [
             ("menu", AnyView(MenuView()), 420, 420),
-            ("dashboard", AnyView(DashboardView()), 900, 640),
+            ("dashboard", AnyView(DashboardView()), 1000, 680),
+            ("dashboard-dark", AnyView(DashboardView()), 1000, 680),
+            ("menu-dark", AnyView(MenuView()), 420, 420),
             ("home", AnyView(HomeView { _ in }), 700, 560),
+            ("updates", AnyView(HomeView(mode: .all) { _ in }), 700, 560),
             ("privacy", AnyView(PrivacyView()), 680, 520),
             ("history", AnyView(HistoryView()), 680, 520),
             ("security", AnyView(SecurityView()), 680, 520),

@@ -5,6 +5,7 @@ import AppKit
 enum DashboardPage: String, CaseIterable, Identifiable {
     static let defaultsKey = "dashboardPage"
     case home
+    case updates
     case apps
     case security
     case history
@@ -16,7 +17,8 @@ enum DashboardPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .home: "Home"
-        case .apps: "Installed Apps"
+        case .updates: "Updates"
+        case .apps: "Apps"
         case .security: "Security"
         case .history: "History"
         case .timings: "Scan Times"
@@ -28,21 +30,27 @@ enum DashboardPage: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .home: "house"
+        case .updates: "arrow.down.to.line"
         case .apps: "square.stack.3d.up"
-        case .security: "checkmark.shield"
-        case .history: "clock.arrow.circlepath"
+        case .security: "shield"
+        case .history: "clock"
         case .timings: "stopwatch"
         case .privacy: "hand.raised"
         case .settings: "gearshape"
         }
     }
 
-    /// Sidebar groups: everyday pages, then diagnostics, then settings.
-    static let sidebarSections: [[DashboardPage]] = [
-        [.home, .apps, .security],
-        [.history, .timings, .privacy],
-        [.settings]
-    ]
+    /// Pages in the sidebar, in the mockup's order. Scan Times and Privacy
+    /// live under Settings.
+    static let sidebar: [DashboardPage] = [.home, .updates, .apps, .security, .history, .settings]
+
+    /// The sidebar item that stays highlighted for this page.
+    var sidebarItem: DashboardPage {
+        switch self {
+        case .timings, .privacy: .settings
+        default: self
+        }
+    }
 }
 
 @MainActor
@@ -53,49 +61,134 @@ struct DashboardView: View {
 
     private var current: DashboardPage { DashboardPage(rawValue: page) ?? .home }
 
-    private var selection: Binding<DashboardPage?> {
-        Binding(get: { current }, set: { page = ($0 ?? .home).rawValue })
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(GlassBackdrop())
+        .scrollContentBackground(.hidden)
+        .frame(minWidth: 900, minHeight: 600)
     }
 
-    var body: some View {
-        NavigationSplitView {
-            List(selection: selection) {
-                ForEach(DashboardPage.sidebarSections, id: \.self) { section in
-                    Section {
-                        ForEach(section) { item in
-                            Label(item.title, systemImage: item.symbol)
-                                .badge(badge(for: item))
-                                .tag(item as DashboardPage?)
-                        }
-                    }
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApplication.shared.applicationIconImage)
+                    .resizable()
+                    .frame(width: 30, height: 30)
+                    .accessibilityHidden(true)
+                Text("Update Scout").font(.title3.bold())
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
+
+            ForEach(DashboardPage.sidebar) { item in
+                SidebarItem(page: item, isSelected: item == current.sidebarItem, badge: badge(for: item)) {
+                    page = item.rawValue
                 }
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
-        } detail: {
-            detail
+            Spacer(minLength: 0)
         }
-        .frame(minWidth: 860, minHeight: 560)
+        .padding(12)
+        .frame(width: 220)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Glass.rim).frame(width: 1)
+        }
     }
 
     @ViewBuilder
     private var detail: some View {
         switch current {
         case .home: HomeView { page = $0.rawValue }
-        case .apps: InstalledAppsView()
-        case .security: SecurityView()
-        case .history: HistoryView()
-        case .timings: ScanTimesView()
-        case .privacy: PrivacyView()
-        case .settings: SettingsPane()
+        case .updates: HomeView(mode: .all) { page = $0.rawValue }
+        case .apps: panel(InstalledAppsView())
+        case .security: panel(SecurityView())
+        case .history: panel(HistoryView())
+        case .settings, .timings, .privacy:
+            VStack(spacing: 0) {
+                Picker("Settings section", selection: $page) {
+                    Text("General").tag(DashboardPage.settings.rawValue)
+                    Text("Scan Times").tag(DashboardPage.timings.rawValue)
+                    Text("Privacy").tag(DashboardPage.privacy.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 360)
+                .padding(.top, 16)
+                switch current {
+                case .timings: panel(ScanTimesView())
+                case .privacy: panel(PrivacyView())
+                default: panel(SettingsPane())
+                }
+            }
         }
+    }
+
+    /// Existing pages sit on one frosted card so they stay readable on the backdrop.
+    private func panel(_ content: some View) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .glassCard()
+            .padding(16)
     }
 
     private func badge(for item: DashboardPage) -> Int {
         switch item {
-        case .home: store.snapshotDate == nil ? store.items.count : 0
+        case .updates: store.snapshotDate == nil ? store.items.count : 0
         case .security: security.findings(for: SecurityChecks.candidates(in: store.items))?.count ?? 0
         default: 0
         }
+    }
+}
+
+private struct SidebarItem: View {
+    let page: DashboardPage
+    let isSelected: Bool
+    let badge: Int
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: page.symbol)
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 20)
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                Text(page.title)
+                    .font(.callout.weight(isSelected ? .semibold : .regular))
+                Spacer(minLength: 4)
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.caption2.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.accentColor))
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                if isSelected {
+                    shape.fill(.regularMaterial).overlay(shape.strokeBorder(Glass.rim))
+                } else if hovering {
+                    shape.fill(Color.primary.opacity(0.05))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(badge > 0 ? "\(page.title), \(badge)" : page.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

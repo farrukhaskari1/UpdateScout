@@ -23,12 +23,10 @@ struct MenuView: View {
             MenuHeader(
                 query: $query,
                 isSearchPresented: $isSearchPresented,
-                onOpenApps: { openDashboard(.apps) },
+                onOpenApps: { openDashboard(.home) },
                 onOpenSettings: { openDashboard(.settings) }
             )
             .environmentObject(store)
-
-            Divider()
 
             // Sits directly under the header so it stays visible while the list
             // scrolls — an update running with no feedback reads as a hang.
@@ -58,6 +56,7 @@ struct MenuView: View {
             footer(groups)
         }
         .frame(width: 420)
+        .background(GlassBackdrop())
         .background {
             MenuPanelBehavior(keepsVisible: updatePrompt != nil || store.isUpdating)
                 .frame(width: 0, height: 0)
@@ -122,6 +121,9 @@ struct MenuView: View {
                         )
                     }
                 }
+                .padding(.vertical, Theme.Space.tight)
+                .glassCard(radius: 14)
+                .padding(.horizontal, Theme.Space.row)
                 .padding(.bottom, Theme.Space.inner)
             }
             // Height lives on the scroll area rather than the whole VStack: a
@@ -179,11 +181,9 @@ struct MenuView: View {
                           : "Stop the current update and clear the queue")
             } else if !allRunnable.isEmpty {
                 Button(action: { requestUpdate(allRunnable) }) {
-                    Label("Update All", systemImage: "arrow.down.circle")
-                        .font(Theme.Font.caption)
+                    Label("Update All", systemImage: "arrow.down.to.line")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(GlassPillButtonStyle(prominent: true, size: .small))
                 .help("Run all \(total) updates inside Update Scout")
             } else {
                 Button(emptyUpdateLabel, systemImage: emptyUpdateSymbol, action: {})
