@@ -6,9 +6,9 @@ import AppKit
 enum Glass {
     static let radius: CGFloat = 16
 
-    static let sky = adaptive(light: (0.72, 0.80, 1.00), dark: (0.10, 0.14, 0.32))
-    static let lavender = adaptive(light: (0.84, 0.79, 0.97), dark: (0.17, 0.13, 0.33))
-    static let dusk = adaptive(light: (0.96, 0.84, 0.92), dark: (0.24, 0.14, 0.30))
+    static let sky = adaptive(light: (0.60, 0.71, 0.98), dark: (0.10, 0.14, 0.32))
+    static let lavender = adaptive(light: (0.74, 0.69, 0.95), dark: (0.17, 0.13, 0.33))
+    static let dusk = adaptive(light: (0.91, 0.77, 0.90), dark: (0.24, 0.14, 0.30))
     static let glowA = adaptive(light: (1.00, 1.00, 1.00), dark: (0.30, 0.43, 1.00), alpha: (0.70, 0.35))
     static let glowB = adaptive(light: (0.62, 0.72, 1.00), dark: (0.55, 0.36, 1.00), alpha: (0.65, 0.30))
     /// Hairline around cards and capsules.

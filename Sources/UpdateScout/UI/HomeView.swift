@@ -1,28 +1,37 @@
 import ScoutCore
 import SwiftUI
 
-/// The dashboard's overview: a summary row, then every pending update with
-/// the same row, confirmation and progress UI as the menu.
+/// Home and Updates share one view. Home is the mockup's overview: title,
+/// Update All, three stat cards, then the first few updates in one card.
+/// Updates lists everything.
 @MainActor
 struct HomeView: View {
+    enum Mode { case home, all }
+
     @EnvironmentObject private var store: UpdateStore
     @ObservedObject private var security = SecurityChecks.shared
     @State private var prompt: UpdatePrompt?
     @State private var copiedItemID: String?
 
+    var mode: Mode = .home
     let open: (DashboardPage) -> Void
+
+    /// How many rows Home shows before "Show all".
+    static let homeLimit = 6
 
     private var runnable: [UpdateItem] {
         store.isScanning ? [] : store.items.filter(store.canRunUpdate).uniqueByCommand
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 20) {
             header
-            summary
+            if mode == .home { summary }
 
             if let progress = store.updateProgress {
                 UpdateProgressBar(progress: progress) { store.cancelUpdates() }
+                    .padding(12)
+                    .glassCard()
             }
 
             updates
@@ -36,39 +45,44 @@ struct HomeView: View {
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 28)
+        .padding(.top, 20)
+        .padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     // MARK: - Header
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Updates for your Mac").font(.system(size: 30, weight: .bold, design: .rounded))
-                Text(subtitle).foregroundStyle(.secondary)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(mode == .home ? "Updates for your Mac" : "All Updates")
+                    .font(.system(size: 28, weight: .bold))
+                Text(subtitle)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
-            Group {
+            HStack(spacing: 10) {
                 if store.isScanning {
-                    Button("Stop", systemImage: "stop.fill", action: store.cancelScan)
+                    IconButton(systemName: "stop.fill", help: "Stop checking", isDestructive: true,
+                               action: store.cancelScan)
                 } else {
-                    Button("Check Now", systemImage: "arrow.clockwise", action: store.refresh)
+                    IconButton(systemName: "arrow.clockwise", help: "Check for updates now",
+                               action: store.refresh)
                         .disabled(store.isUpdating)
                 }
-            }
-            .buttonStyle(GlassPillButtonStyle())
-            Group {
                 if store.isUpdating {
                     Button("Stop Updates", systemImage: "stop.fill", action: store.cancelUpdates)
+                        .buttonStyle(GlassPillButtonStyle())
                 } else {
                     Button("Update All", systemImage: "arrow.down.to.line") { request(runnable) }
+                        .buttonStyle(GlassPillButtonStyle(prominent: true))
                         .disabled(runnable.isEmpty)
-                        .help(runnable.isEmpty ? "No update can run here right now" : "Run all \(runnable.count) updates inside Update Scout")
+                        .help(runnable.isEmpty ? "No update can run here right now"
+                                               : "Run all \(runnable.count) updates inside Update Scout")
                 }
             }
-            .buttonStyle(GlassPillButtonStyle(prominent: true))
         }
     }
 
@@ -77,86 +91,83 @@ struct HomeView: View {
         if let date = store.snapshotDate {
             return "Saved results from \(date.formatted(date: .abbreviated, time: .shortened)). Check now to enable updates."
         }
-        let count = store.items.count
-        let updates = count == 1 ? "1 update available" : "\(count) updates available"
-        guard let last = store.lastScan else { return updates }
-        return "\(updates) · checked \(last.formatted(.relative(presentation: .named)))"
+        switch store.items.count {
+        case 0: return store.hasCompletedScanThisLaunch ? "Everything is up to date" : "Check your apps and tools for updates"
+        case 1: return "1 app can be updated"
+        case let count: return "\(count) apps can be updated"
+        }
     }
 
-    // MARK: - Summary
+    // MARK: - Stat cards
 
     private var summary: some View {
         let candidates = SecurityChecks.candidates(in: store.items)
         let findings = security.findings(for: candidates)
-        let failed = store.reports.filter(\.failed).count
+        let upToDate = store.reports.filter { !$0.failed && $0.result.items.isEmpty }.count
 
-        return HStack(spacing: 12) {
-            SummaryTile(value: "\(store.items.count)",
-                        label: store.items.count == 1 ? "Update" : "Updates",
-                        symbol: "arrow.down.circle.fill", tint: .accentColor)
-
-            if let findings {
-                SummaryTile(value: "\(findings.count)",
-                            label: findings.count == 1 ? "Security advisory" : "Security advisories",
-                            symbol: findings.isEmpty ? "checkmark.shield.fill" : "exclamationmark.shield.fill",
-                            tint: findings.isEmpty ? .green : .red) { open(.security) }
-            } else {
-                SummaryTile(value: candidates.isEmpty ? "–" : "\(candidates.count)",
-                            label: candidates.isEmpty ? "No packages to check" : "Packages not checked yet",
-                            symbol: "shield", tint: .secondary) { open(.security) }
+        return HStack(spacing: 14) {
+            StatCard(value: "\(store.items.count)", label: "Updates",
+                     symbol: "arrow.down.to.line", tint: .accentColor) { open(.updates) }
+            StatCard(value: findings.map { "\($0.count)" } ?? "–",
+                     label: findings == nil ? "Security · not checked" : "Security",
+                     symbol: "checkmark.shield", tint: findings?.isEmpty == false ? .red : .accentColor) {
+                open(.security)
             }
-
-            if store.reports.isEmpty {
-                SummaryTile(value: "–", label: "Sources not checked", symbol: "stopwatch", tint: .secondary) {
-                    open(.timings)
-                }
-            } else {
-                SummaryTile(value: "\(store.reports.count - failed)/\(store.reports.count)",
-                            label: failed == 0 ? "Sources checked" : "Sources checked, \(failed) failed",
-                            symbol: failed == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                            tint: failed == 0 ? .green : .orange) { open(.timings) }
-            }
+            StatCard(value: store.reports.isEmpty ? "–" : "\(upToDate)",
+                     label: "Up to Date", symbol: "checkmark", tint: .green) { open(.timings) }
+                .help("Sources checked with nothing to update")
         }
     }
 
-    // MARK: - Updates
+    // MARK: - Update list
 
     @ViewBuilder
     private var updates: some View {
-        let groups = store.groupedItems(matching: "")
-        if groups.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: store.isScanning ? "hourglass" : "checkmark.seal")
-                    .font(.system(size: 36)).foregroundStyle(.secondary)
+        let all = store.groupedItems(matching: "").flatMap(\.items)
+        let shown = mode == .home ? Array(all.prefix(Self.homeLimit)) : all
+
+        if all.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: store.isScanning ? "hourglass" : "checkmark.seal.fill")
+                    .font(.system(size: 40))
+                    .foregroundStyle(store.isScanning ? Color.secondary : Color.green)
                 Text(store.isScanning ? "Looking for updates…" : "Everything is up to date")
-                    .font(.title3)
+                    .font(.title3.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 40)
+            .glassCard()
+            Spacer(minLength: 0)
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    ForEach(groups) { group in
-                        Section {
-                            ForEach(group.items) { item in
-                                row(item)
-                                Divider().padding(.leading, 12)
-                            }
-                        } header: {
-                            Label(group.title, systemImage: group.symbol)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.ultraThinMaterial)
-                        }
-                    }
+            VStack(spacing: 0) {
+                if mode == .home {
+                    rows(shown)
+                } else {
+                    ScrollView { rows(shown) }
+                }
+                if mode == .home && all.count > shown.count {
+                    Divider().opacity(0.6)
+                    Button("Show all \(all.count) updates") { open(.updates) }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Glass.radius, style: .continuous))
             .glassCard()
+            Spacer(minLength: 0)
         }
+    }
+
+    private func rows(_ items: [UpdateItem]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider().padding(.leading, 64).opacity(0.6) }
+                row(item)
+            }
+        }
+        .padding(.vertical, 6)
     }
 
     private func row(_ item: UpdateItem) -> some View {
@@ -168,7 +179,8 @@ struct HomeView: View {
             onUpdate: { request([item]) },
             onCopy: { copy(item) },
             onOpen: { store.openInfo(for: item) },
-            onIgnore: { store.ignore(item) }
+            onIgnore: { store.ignore(item) },
+            layout: .wide
         )
     }
 
@@ -199,44 +211,39 @@ struct HomeView: View {
     }
 }
 
-/// One number in the Home summary row. Tappable tiles open the page behind them.
-private struct SummaryTile: View {
+/// One of the three cards under the title: big icon, number, label.
+private struct StatCard: View {
     let value: String
     let label: String
     let symbol: String
     let tint: Color
-    var action: (() -> Void)?
+    let action: () -> Void
 
     var body: some View {
-        if let action {
-            Button(action: action) { content }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-        } else {
-            content.accessibilityElement(children: .combine)
-        }
-    }
-
-    private var content: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 48, height: 48)
-                .background(Circle().fill(tint.opacity(0.16)))
-                .overlay(Circle().strokeBorder(Glass.rim))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value).font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
-                Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(value)
+                        .font(.system(size: 26, weight: .bold))
+                        .monospacedDigit()
+                    Text(label)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            if action != nil {
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .glassCard()
+            .contentShape(RoundedRectangle(cornerRadius: Glass.radius))
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 84)
-        .glassCard()
-        .contentShape(RoundedRectangle(cornerRadius: Glass.radius))
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 }

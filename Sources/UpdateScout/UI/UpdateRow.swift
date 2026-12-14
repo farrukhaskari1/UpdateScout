@@ -13,6 +13,11 @@ struct UpdateRow: View {
     let onCopy: () -> Void
     let onOpen: () -> Void
     let onIgnore: () -> Void
+    /// `.wide` puts the version change in its own column beside the button,
+    /// as in the dashboard; `.compact` stacks it under the name for the menu.
+    var layout: Layout = .compact
+
+    enum Layout { case compact, wide }
 
     @State private var hovering = false
 
@@ -20,15 +25,17 @@ struct UpdateRow: View {
         HStack(spacing: Theme.Space.inner) {
             Button(action: primaryAction) {
                 HStack(spacing: Theme.Space.inner) {
-                    SourceIcon(item: item)
+                    SourceIcon(item: item, side: layout == .wide ? 32 : Theme.iconSide)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name)
-                            .font(Theme.Font.body)
+                            .font(layout == .wide ? .body.weight(.semibold) : Theme.Font.body)
                             .lineLimit(1)
                             .truncationMode(.middle)
 
-                        versionLine
+                        if layout == .compact {
+                            versionLine
+                        }
 
                         if let detail = executionState.detail {
                             Text(detail)
@@ -48,11 +55,15 @@ struct UpdateRow: View {
             .accessibilityHint(helpText)
             .disabled(item.upgradeCommand == nil ? item.infoURL == nil : updatesDisabled)
 
+            if layout == .wide {
+                versionLine
+            }
+
             trailing
                 .animation(.easeInOut(duration: 0.12), value: hovering)
         }
         .padding(.horizontal, Theme.Space.edge)
-        .padding(.vertical, Theme.Space.inner)
+        .padding(.vertical, layout == .wide ? 10 : Theme.Space.inner)
         .background(hovering ? Theme.hover : .clear)
         .onHover { hovering = $0 }
         .contextMenu { rowMenu }
@@ -67,7 +78,7 @@ struct UpdateRow: View {
             // version rather than a meaningless "— → 1.2".
             if Version.isUsable(item.installedVersion) {
                 Text(item.installedVersion)
-                    .font(Theme.Font.mono)
+                    .font(layout == .wide ? .callout.monospacedDigit() : Theme.Font.mono)
                     .foregroundStyle(.secondary)
 
                 Image(systemName: "arrow.right")
@@ -76,10 +87,10 @@ struct UpdateRow: View {
             }
 
             Text(item.latestVersion)
-                .font(Theme.Font.monoEmphasis)
+                .font(layout == .wide ? .callout.weight(.semibold).monospacedDigit() : Theme.Font.monoEmphasis)
                 .foregroundStyle(bumpColor)
-                .padding(.horizontal, Theme.Space.tight + 1)
-                .padding(.vertical, 1)
+                .padding(.horizontal, layout == .wide ? 9 : Theme.Space.tight + 1)
+                .padding(.vertical, layout == .wide ? 3 : 1)
                 .background(Capsule().fill(bumpColor.opacity(0.14)))
 
             if item.bump == .major {
