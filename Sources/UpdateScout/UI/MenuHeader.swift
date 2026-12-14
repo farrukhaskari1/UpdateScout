@@ -1,5 +1,6 @@
 import ScoutCore
 import SwiftUI
+import AppKit
 
 /// Stable panel navigation with transient status and search beneath it.
 struct MenuHeader: View {
@@ -41,8 +42,12 @@ struct MenuHeader: View {
 
     private var toolbar: some View {
         HStack(spacing: Theme.Space.inner) {
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable()
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
             Text("Update Scout")
-                .font(Theme.Font.title)
+                .font(.system(.headline, design: .rounded))
 
             Spacer(minLength: Theme.Space.inner)
 
@@ -75,8 +80,8 @@ struct MenuHeader: View {
 
             if settings.showInstalledAppsControl {
                 IconButton(
-                    systemName: "square.grid.2x2",
-                    help: "Installed Apps",
+                    systemName: "macwindow",
+                    help: "Open Dashboard",
                     action: onOpenApps
                 )
             }
@@ -95,7 +100,7 @@ struct MenuHeader: View {
 
             VStack(alignment: .leading, spacing: Theme.Space.tight) {
                 Text(headline)
-                    .font(Theme.Font.body.bold())
+                    .font(.system(.title3, design: .rounded).bold())
 
                 Text(subhead)
                     .font(Theme.Font.caption)
@@ -106,17 +111,14 @@ struct MenuHeader: View {
             Spacer(minLength: Theme.Space.inner)
         }
         .padding(Theme.Space.row)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .fill(Theme.subtleFill)
-        )
+        .glassCard(radius: 14)
         .accessibilityElement(children: .combine)
     }
 
     private var statusIndicator: some View {
         Circle()
-            .fill(statusTint.opacity(0.14))
-            .frame(width: 28, height: 28)
+            .fill(statusTint.opacity(0.16))
+            .frame(width: 36, height: 36)
             .overlay {
                 if store.isScanning || store.isUpdating {
                     ProgressView()

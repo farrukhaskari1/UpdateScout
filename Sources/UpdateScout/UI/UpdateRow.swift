@@ -121,8 +121,7 @@ struct UpdateRow: View {
                 executionButton
             } else if item.infoURL != nil {
                 Button("Open", action: onOpen)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(GlassPillButtonStyle(size: .small))
                     .help("Open the download page for \(item.name)")
             }
         }
@@ -167,8 +166,7 @@ struct UpdateRow: View {
                     .help("Refresh before retrying this update")
             }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .buttonStyle(GlassPillButtonStyle(size: .small))
     }
 
     @ViewBuilder

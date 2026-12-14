@@ -32,11 +32,12 @@ struct HomeView: View {
                     withAnimation(.easeInOut(duration: 0.15)) { self.prompt = nil }
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial))
+                .glassCard()
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .padding(20)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -45,26 +46,30 @@ struct HomeView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Updates for your Mac").font(.largeTitle.bold())
+                Text("Updates for your Mac").font(.system(size: 30, weight: .bold, design: .rounded))
                 Text(subtitle).foregroundStyle(.secondary)
             }
             Spacer()
-            if store.isScanning {
-                Button("Stop", systemImage: "stop.fill", action: store.cancelScan)
-            } else {
-                Button("Check Now", systemImage: "arrow.clockwise", action: store.refresh)
-                    .disabled(store.isUpdating)
+            Group {
+                if store.isScanning {
+                    Button("Stop", systemImage: "stop.fill", action: store.cancelScan)
+                } else {
+                    Button("Check Now", systemImage: "arrow.clockwise", action: store.refresh)
+                        .disabled(store.isUpdating)
+                }
             }
-            if store.isUpdating {
-                Button("Stop Updates", systemImage: "stop.fill", action: store.cancelUpdates)
-            } else {
-                Button("Update All", systemImage: "arrow.down.circle") { request(runnable) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(runnable.isEmpty)
-                    .help(runnable.isEmpty ? "No update can run here right now" : "Run all \(runnable.count) updates inside Update Scout")
+            .buttonStyle(GlassPillButtonStyle())
+            Group {
+                if store.isUpdating {
+                    Button("Stop Updates", systemImage: "stop.fill", action: store.cancelUpdates)
+                } else {
+                    Button("Update All", systemImage: "arrow.down.to.line") { request(runnable) }
+                        .disabled(runnable.isEmpty)
+                        .help(runnable.isEmpty ? "No update can run here right now" : "Run all \(runnable.count) updates inside Update Scout")
+                }
             }
+            .buttonStyle(GlassPillButtonStyle(prominent: true))
         }
-        .controlSize(.large)
     }
 
     private var subtitle: String {
@@ -144,14 +149,13 @@ struct HomeView: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.bar)
+                                .background(.ultraThinMaterial)
                         }
                     }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)))
+            .clipShape(RoundedRectangle(cornerRadius: Glass.radius, style: .continuous))
+            .glassCard()
         }
     }
 
@@ -216,12 +220,13 @@ private struct SummaryTile: View {
     private var content: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.title2)
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(tint.opacity(0.14)))
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(tint.opacity(0.16)))
+                .overlay(Circle().strokeBorder(Glass.rim))
             VStack(alignment: .leading, spacing: 2) {
-                Text(value).font(.title2.bold()).monospacedDigit()
+                Text(value).font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
                 Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
@@ -229,10 +234,9 @@ private struct SummaryTile: View {
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 72)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)))
-        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .glassCard()
+        .contentShape(RoundedRectangle(cornerRadius: Glass.radius))
     }
 }

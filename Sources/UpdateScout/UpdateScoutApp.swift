@@ -26,7 +26,8 @@ struct UpdateScoutApp: App {
             DashboardView()
                 .environmentObject(store)
         }
-        .defaultSize(width: 760, height: 640)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1000, height: 680)
         .windowResizability(.contentMinSize)
     }
 }
