@@ -35,3 +35,13 @@ Use this checklist before making the repository public or creating a release.
 Secret scanners reduce risk but cannot prove that a repository is free of every
 kind of sensitive information. A manual review is still required before changing
 repository visibility.
+
+## Signed releases and self-updates
+
+1. Increase both version values in Resources/Info.plist. Use a stable three-part marketing version and an increasing numeric build.
+2. Prepare the Developer ID Application identity and notarytool profile. Generate and retain a [Sparkle signing key](https://sparkle-project.org/documentation/) in the publisher keychain. Keep backups outside this checkout.
+3. For local releases, export DEVELOPER_ID_APPLICATION, NOTARY_PROFILE and SPARKLE_PUBLIC_KEY. Run ./release.sh. Sparkle uses its default signing keychain account unless SPARKLE_PRIVATE_KEY is supplied. The script verifies that the signature matches the public key before producing metadata.
+4. For GitHub Actions, protect the release environment with reviewers. Add DEVELOPER_ID_P12_BASE64, P12_PASSWORD, DEVELOPER_ID_APPLICATION, NOTARY_KEY_BASE64, NOTARY_KEY_ID, NOTARY_ISSUER and SPARKLE_PRIVATE_KEY as environment secrets. Set SPARKLE_PUBLIC_KEY as an environment variable. Use a team App Store Connect API key. Run Signed release draft on main only.
+5. Review the draft and verify the stapled universal UpdateScout.zip, appcast.xml and update-scout.rb. Test upgrading from the previous build. Publish the stable release as latest to activate the feed. To distribute via a tap, place the generated update-scout.rb in the tap’s Casks directory after publication and test installation.
+
+Local ad-hoc builds leave the Sparkle updater inactive. They cannot exercise production signing or live self-updates.

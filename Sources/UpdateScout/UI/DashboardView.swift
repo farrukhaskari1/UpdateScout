@@ -5,6 +5,7 @@ import AppKit
 enum DashboardPage: String, CaseIterable, Identifiable {
     static let defaultsKey = "dashboardPage"
     case apps
+    case security
     case history
     case timings
     case settings
@@ -13,6 +14,7 @@ enum DashboardPage: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .apps: "Installed Apps"
+        case .security: "Security"
         case .history: "History"
         case .timings: "Scan Times"
         case .settings: "Settings"
@@ -33,13 +35,15 @@ struct DashboardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 480)
+            .frame(width: 560)
             .padding()
 
             Divider()
 
             if page == DashboardPage.settings.rawValue {
                 SettingsPane()
+            } else if page == DashboardPage.security.rawValue {
+                SecurityView()
             } else if page == DashboardPage.history.rawValue {
                 HistoryView()
             } else if page == DashboardPage.timings.rawValue {

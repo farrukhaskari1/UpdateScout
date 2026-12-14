@@ -30,9 +30,12 @@ silently executing privileged changes.
 - Parallel Homebrew and independent scans, conditional formula catalog requests,
   saved launch results, per-provider timings and per-app browser searches.
 
+- Configurable scan intervals, catalog discovery, local history, the shared
+  ScoutCore library, CLI reports and opt-in advisory checks.
+- Sparkle integration, signed release draft automation and cask generation.
+
 ## Next: trust and observability
 
-- Extend the last successful snapshot into a short, user-controlled history.
 - Add last-success history and failure details to the Scan Times view.
 - Add a privacy panel listing every executable, registry, and appcast endpoint a
   scan may contact.
@@ -41,8 +44,7 @@ silently executing privileged changes.
 
 ## Later: useful intelligence
 
-- Optional OSV or vendor-advisory matching to distinguish routine updates from
-  security-sensitive ones.
+- Extend advisory matching to packages outside the pending update list.
 - Release-note summaries generated locally or through a user-selected service.
 - Maintenance windows and command export profiles, while preserving explicit
   confirmation and visible in-app state for every update run.
@@ -72,7 +74,6 @@ silently executing privileged changes.
 
 - Public distribution needs an Apple Developer ID certificate and notarization
   credentials; `release.sh` is ready to use once those exist.
-- Self-update requires choosing a release host and update framework. No third-party
-  runtime was added without that decision.
-- Security-advisory and team features need an explicit privacy model before any
+- Sparkle self-updates require the publisher key pair and a published GitHub release.
+- Team features need an explicit privacy model before any
   network or account infrastructure is introduced.

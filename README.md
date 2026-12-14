@@ -69,6 +69,21 @@ Without `--install` it just builds into `./dist/Update Scout.app`.
 
 **To work on it in Xcode:** `xed .` — Xcode opens Swift packages natively. Note that running from Xcode's play button launches the bare binary rather than the bundle, so login-item registration won't work; use `./build.sh --install` for real use.
 
+The first build downloads the checksum-pinned Sparkle 2.11.0 binary from GitHub. If SwiftPM cannot download it, run `./scripts/fetch-sparkle.sh` and retry. This verifies the same checksum before extracting the framework under `.build`. Delete that local fallback when changing the Sparkle version.
+
+## Command line and library
+
+```sh
+swift build -c release --product updatescout-cli
+.build/release/updatescout-cli sources
+.build/release/updatescout-cli scan --json
+.build/release/updatescout-cli scan --force --source macOSSystem --source homebrewCask
+```
+
+The CLI uses independent defaults. It skips pip and custom sources unless selected explicitly. Selecting custom runs configured discovery commands. Scans never install upgrades. JSON reports include updates, timings, failures and sources skipped in whole or in part. Exit status 1 indicates a scan failure, 2 invalid arguments and 3 no available provider among the requested sources. Each invocation starts a new macOS scheduling session.
+
+The Swift package exports `ScoutCore`. Call `try await ScoutEngine.scan(sources: ["npm"])` or use `ScoutEngine.sources` to list the identifiers. Only the app target depends on Sparkle.
+
 ## What it checks
 
 | Source | How it's checked | Needs |
@@ -148,9 +163,11 @@ It skips:
 
 Apps that don't use Sparkle — Electron apps with bespoke updaters, game launchers, and anything with a custom mechanism — remain visible under **Not checked** with their installed version. This is a coverage warning, not a claim that they are outdated. Add a GitHub pin when the app publishes trustworthy public releases.
 
+For otherwise uncovered apps, Update Scout downloads the public Homebrew cask catalog. It matches an exact bundle ID from the cask’s quit instruction and the app filename locally. Ambiguous versions, duplicate matches and unsupported formats remain unverified. Catalog suggestions link to the vendor homepage and never generate shell commands. In Settings, opt into GitHub release checks for matched repository homepages. This discloses the repository names to GitHub. Manual refresh bypasses the catalog cache.
+
 For exact bundle IDs with stable vendor-owned endpoints, Update Scout also checks those official sources directly. Current adapters cover Chrome's VersionHistory API, the stable release pages for 1Password and Slack, and official GitHub releases for Karabiner-Elements and SSH Pilot. Recommendation roundups may help discover an app, but are never treated as version authorities.
 
-Use the **Installed Apps** button in the menu header to open the full macOS window. It lists every discovered app and its locally installed version and update coverage. **Check All Apps** performs one opt-in bulk lookup, then displays the latest version, confidence state, summary, and source beside each app. ChatGPT uses the OpenAI Responses API with web search in batches. Claude uses the Anthropic Messages API with server-side web search. Google mode supports existing Programmable Search customers. **Custom AI** supports OpenAI-compatible chat-completions endpoints, including local services; current results depend on whether that service supplies its own web search.
+Use the **Installed Apps** button in the menu header to open the full macOS window. It lists every discovered app and its locally installed version and update coverage. **Check Unverified Apps** performs one opt-in bulk lookup of remaining unsupported apps, then displays the latest version, confidence state, summary, and source beside each app. ChatGPT uses the OpenAI Responses API with web search in batches. Claude uses the Anthropic Messages API with server-side web search. Google mode supports existing Programmable Search customers. **Custom AI** supports OpenAI-compatible chat-completions endpoints, including local services; current results depend on whether that service supplies its own web search.
 
 For a single app, click **Search Web** in Installed Apps or right-click an update and choose **Search Web for Release Notes**. This opens DuckDuckGo in your browser with the name and a fixed release-notes query. No API key is needed. The query excludes the local version, path and bundle ID. Search results never become automatic updates.
 
@@ -196,6 +213,10 @@ MacPorts commands; privileged custom-source commands are never elevated and are
 offered for copying instead. Custom-source upgrade templates are user-controlled
 shell commands and should be reviewed before use.
 
+**History** stores up to 100 local scan summaries and update outcomes in Application Support/UpdateScout/activity.json. It includes package names and versions for attempted updates and excludes shell commands, console output and API keys. Disable future records or clear history in the History tab.
+
+**Security** offers an opt-in check against [OSV](https://google.github.io/osv.dev/post-v1-querybatch/). It previews the names, ecosystems and installed versions that will be submitted. Only pending npm, PyPI, RubyGems, crates.io and Packagist updates are eligible. It does not audit every installed package or the operating system. A failed or paginated response is shown as incomplete.
+
 To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please do not put
 sensitive security details in a public issue.
 
@@ -225,38 +246,15 @@ sensitive security details in a public issue.
 
 ## Layout
 
-```
-Sources/UpdateScout/
-  UpdateScoutApp.swift        @main, MenuBarExtra, app delegate
-  Core/
-    Shell.swift               login-PATH recovery, timeout-safe subprocesses
-    Version.swift             the version comparator
-    Models.swift              UpdateItem, SourceKind, UpdateProvider protocol
-    Registries.swift          PyPI / crates.io / Go proxy / GitHub lookups
-    UserSettings.swift        preferences, ignore list, login item
-    UpdateStore.swift         scan lifecycle, scheduling, grouping
-  Providers/
-    HomebrewProvider.swift
-    AppleProviders.swift      Mac App Store, softwareupdate
-    RuntimeProviders.swift    mise, rustup, gem, npm, composer, MacPorts
-    PythonProviders.swift     pipx, uv, pip
-    CompiledLangProviders.swift  cargo, go
-    CustomSourceProvider.swift   user-declared tools from sources.json
-    AppcastParser.swift       Sparkle appcast XML
-    InstalledAppsProvider.swift  .app inventory, Sparkle, GitHub pins
-  UI/
-    Theme.swift               spacing grid, type scale, shared colours
-    MenuView.swift            the panel
-    MenuHeader.swift          toolbar, status card, transient search
-    SourceSectionHeader.swift always-visible source headings
-    UpdateRow.swift           one row
-    AppIconLoader.swift       Finder icons, cached
-    SettingsPane.swift        toggles
-```
+- `Sources/ScoutCore` contains the engine, scheduler, models, subprocess handling, registries, advisory client and providers.
+- `Sources/ScoutCLI` formats standalone scan reports.
+- `Sources/UpdateScout/Core` handles preferences, updates, history, notifications and credentials.
+- `Sources/UpdateScout/UI` contains the menu and dashboard.
+- `Tests/UpdateScoutTests` covers providers, scheduling, execution, caching, UI layout and discovery.
 
 ### Adding a source
 
-Conform to `UpdateProvider`, then add an instance to `allProviders` in `UpdateStore`:
+Conform to `UpdateProvider`, then add an instance to `ScoutEngine.providers` in `Sources/ScoutCore/Engine.swift`:
 
 ```swift
 struct MyProvider: UpdateProvider {
@@ -264,7 +262,7 @@ struct MyProvider: UpdateProvider {
     var isAvailable: Bool { Shell.has("mytool") }
 
     func scan() async -> ScanResult {
-        guard let result = Shell.tryRun("mytool", ["outdated", "--json"]) else {
+        guard let result = await Shell.runAsync("mytool", ["outdated", "--json"]) else {
             return issue("Could not run `mytool outdated`.")
         }
         // ... parse, build UpdateItems, compare with Version.isNewer
@@ -277,10 +275,10 @@ Add a case to `SourceKind` with a title, SF Symbol, and display rank, and it app
 
 ## Tests and releases
 
-`swift test` runs the strict Swift 6 test suite entirely offline using captured
+`swift test` runs the Swift 6 test suite using captured
 provider-output fixtures. `./build.sh` creates a locally ad-hoc-signed app;
 `release.sh` creates a universal Developer ID-signed and notarized build when the
-required Apple credentials are supplied through its documented environment
+required Apple credentials and Sparkle key are supplied through the documented environment
 variables. CI repeats tests, a release build, bundle assembly, signature
 verification, and plist validation.
 

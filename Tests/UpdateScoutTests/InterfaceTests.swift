@@ -1,0 +1,33 @@
+import SwiftUI
+import AppKit
+import Testing
+@testable import UpdateScout
+
+/// A small off-screen layout regression check. No package commands are executed.
+struct InterfaceTests {
+    @Test @MainActor func dashboardAndMenuFit() throws {
+        _ = NSApplication.shared
+        let store = UpdateStore()
+        let views: [(String, AnyView, CGFloat, CGFloat)] = [
+            ("menu", AnyView(MenuView()), 420, 420),
+            ("dashboard", AnyView(DashboardView()), 760, 640),
+            ("history", AnyView(HistoryView()), 680, 520),
+            ("security", AnyView(SecurityView()), 680, 520),
+            ("settings", AnyView(SettingsPane()), 680, 520)
+        ]
+        for (name, view, width, height) in views {
+            let host = NSHostingView(rootView: view.environmentObject(store))
+            host.appearance = NSAppearance(named: .aqua)
+            host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+            host.layoutSubtreeIfNeeded()
+            #expect(host.fittingSize.width.isFinite)
+            #expect(host.fittingSize.height > 0)
+            if let folder = ProcessInfo.processInfo.environment["SCOUT_PREVIEWS"] {
+                let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let bytes = try #require(bitmap.representation(using: .png, properties: [:]))
+                try bytes.write(to: URL(fileURLWithPath: folder).appending(path: name + ".png"))
+            }
+        }
+    }
+}
