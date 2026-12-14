@@ -1,0 +1,95 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign, notarize and attach artifacts to a draft
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency: updatescout-release
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    environment: release
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release version and source
+        id: plan
+        env:
+          HAS_CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' }}
+          REQUEST_SIGNING: ${{ inputs.sign }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          test -s "releases/v$version.md"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+            REQUEST_SIGNING="$HAS_CERTIFICATE"
+          fi
+          echo "sign=$REQUEST_SIGNING" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - run: ./scripts/check-public.sh
+      - run: swift test
+      - name: Verify a universal build without publishing
+        if: steps.plan.outputs.sign != 'true'
+        run: |
+          ./build.sh --universal
+          codesign --verify --deep --strict "dist/Update Scout.app"
+          for arch in arm64 x86_64; do
+            lipo "dist/Update Scout.app/Contents/MacOS/Update Scout" -verify_arch "$arch"
+          done
+          echo "::notice::Dry run only. No release assets uploaded."
+      - name: Sign, notarize and staple
+        if: steps.plan.outputs.sign == 'true'
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          PASSWORD: ${{ secrets.P12_PASSWORD }}
+          DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          API_KEY: ${{ secrets.NOTARY_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_ISSUER }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          NOTARY_PROFILE: updatescout
+        run: |
+          set -euo pipefail
+          : "${CERTIFICATE:?}" "${PASSWORD:?}" "${DEVELOPER_ID_APPLICATION:?}" "${API_KEY:?}" "${KEY_ID:?}" "${ISSUER:?}" "${SPARKLE_PUBLIC_KEY:?}" "${SPARKLE_PRIVATE_KEY:?}"
+          umask 077
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password=$(openssl rand -hex 32)
+          security create-keychain -p "$password" "$keychain"
+          trap 'security delete-keychain "$keychain"' EXIT
+          security unlock-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security default-keychain -d user -s "$keychain"
+          printf '%s' "$CERTIFICATE" | base64 -D > "$RUNNER_TEMP/sign.p12"
+          security import "$RUNNER_TEMP/sign.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          printf '%s' "$API_KEY" | base64 -D > "$RUNNER_TEMP/key.p8"
+          xcrun notarytool store-credentials "$NOTARY_PROFILE" --key "$RUNNER_TEMP/key.p8" --key-id "$KEY_ID" --issuer "$ISSUER"
+          ./release.sh
+      - name: Prepare unpublished draft
+        if: steps.plan.outputs.sign == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft,targetCommitish > "$RUNNER_TEMP/release.json"; then
+            jq -e --arg sha "$(git rev-parse HEAD)" '.isDraft and .targetCommitish == $sha' "$RUNNER_TEMP/release.json"
+            gh release upload "$TAG" --clobber dist/{UpdateScout.zip,appcast.xml,update-scout.rb}
+          else
+            gh release create "$TAG" --draft --target "$(git rev-parse HEAD)" --title "Update Scout $TAG" --notes-file "releases/$TAG.md" dist/{UpdateScout.zip,appcast.xml,update-scout.rb}
+          fi

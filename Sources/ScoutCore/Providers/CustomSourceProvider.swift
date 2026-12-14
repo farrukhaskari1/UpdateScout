@@ -31,11 +31,11 @@ import Foundation
 ///   "upgrade": "deno upgrade"
 /// }
 /// ```
-struct CustomSource: Decodable, Sendable {
+package struct CustomSource: Decodable, Sendable {
     /// Stable identifier, used for the collapse state and the ignore list.
-    let id: String
+    package let id: String
     /// Section heading.
-    let title: String
+    package let title: String
     /// Executable that must exist on PATH for this source to run.
     let requires: String
     /// Command and arguments to run. First element may be a bare tool name.

@@ -29,6 +29,7 @@ final class UpdateStore: ObservableObject {
     @Published private(set) var reports: [ProviderReport] = []
     @Published private(set) var scanSeconds: Double?
     @Published private(set) var snapshotDate: Date?
+    @Published private(set) var sourceHealth = SourceHealth()
     private var priorResult = ScanResult()
     private var timer: Timer?
     private var scanTask: Task<Void, Never>?
@@ -66,6 +67,8 @@ final class UpdateStore: ObservableObject {
     @Published private(set) var activity = ScanCache.load([ActivityEntry].self, from: ActivityEntry.file) ?? []
 
     func clearActivity() {
+        sourceHealth = SourceHealth()
+        ScanCache.save(sourceHealth, to: SourceHealth.file)
         activity = []
         ScanCache.save(activity, to: ActivityEntry.file, evenIfCancelled: true)
     }
@@ -92,6 +95,7 @@ final class UpdateStore: ObservableObject {
 
     init() {
         lastScan = settings.lastScanDate
+        sourceHealth = ScanCache.load(SourceHealth.self, from: SourceHealth.file) ?? SourceHealth()
         if let snapshot = ScanCache.load(ScanSnapshot.self, from: ScanSnapshot.file) {
             snapshotDate = snapshot.date
             apply(ScanResult(items: snapshot.rows.map(\.item)), final: false)
@@ -262,6 +266,15 @@ final class UpdateStore: ObservableObject {
             apply(collected + ScanResult(items: pending), final: false)
         }
         guard !Task.isCancelled else { return }
+        if UserDefaults.standard.object(forKey: "recordActivity") as? Bool != false {
+            for report in reports {
+                let failures = report.result.issues.filter { $0.severity == .failed }.count
+                if failures == 0 && (!report.result.reusedChecks.isEmpty ||
+                    (report.result.items.isEmpty && !report.result.issues.isEmpty)) { continue }
+                sourceHealth.record(report.kind, failures: failures == 0 ? [] : ["Failed checks: \(failures)"], at: .now)
+            }
+            ScanCache.save(sourceHealth, to: SourceHealth.file)
+        }
         let elapsed = start.duration(to: .now).components
         scanSeconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         snapshotDate = nil

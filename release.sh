@@ -11,7 +11,9 @@ UPDATE_SCOUT_DIST=$(mktemp -d)
 ./build.sh --universal --identity "$DEVELOPER_ID_APPLICATION"
 app="$UPDATE_SCOUT_DIST/Update Scout.app"
 zip="$UPDATE_SCOUT_DIST/UpdateScout.zip"
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Update Scout"
+for arch in arm64 x86_64; do
+  lipo "$app/Contents/MacOS/Update Scout" -verify_arch "$arch"
+done
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent "$app" "$zip"
 xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait

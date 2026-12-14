@@ -11,6 +11,7 @@ struct InterfaceTests {
         let views: [(String, AnyView, CGFloat, CGFloat)] = [
             ("menu", AnyView(MenuView()), 420, 420),
             ("dashboard", AnyView(DashboardView()), 760, 640),
+            ("privacy", AnyView(PrivacyView()), 680, 520),
             ("history", AnyView(HistoryView()), 680, 520),
             ("security", AnyView(SecurityView()), 680, 520),
             ("settings", AnyView(SettingsPane()), 680, 520)
@@ -21,7 +22,7 @@ struct InterfaceTests {
             host.frame = NSRect(x: 0, y: 0, width: width, height: height)
             host.layoutSubtreeIfNeeded()
             #expect(host.fittingSize.width.isFinite)
-            #expect(host.fittingSize.height > 0)
+            #expect(host.fittingSize.height > 0, "Zero height for \(name)")
             if let folder = ProcessInfo.processInfo.environment["SCOUT_PREVIEWS"] {
                 let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)

@@ -29,6 +29,9 @@ silently executing privileged changes.
   fuzzy app-name matching.
 - Parallel Homebrew and independent scans, conditional formula catalog requests,
   saved launch results, per-provider timings and per-app browser searches.
+- Failure details and last-success times in Scan Times, a Privacy page listing
+  every command and host a scan may use, stricter checks on elevated commands,
+  and a tag-driven signing and notarization workflow.
 
 - Configurable scan intervals, catalog discovery, local history, the shared
   ScoutCore library, CLI reports and opt-in advisory checks.
@@ -36,9 +39,6 @@ silently executing privileged changes.
 
 ## Next: trust and observability
 
-- Add last-success history and failure details to the Scan Times view.
-- Add a privacy panel listing every executable, registry, and appcast endpoint a
-  scan may contact.
 - Capture anonymized diagnostics only as an explicit opt-in; local operation stays
   the default.
 
