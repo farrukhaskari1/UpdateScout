@@ -64,15 +64,15 @@ struct CustomSource: Decodable, Sendable {
 }
 
 /// Runs every user-declared source.
-struct CustomSourceProvider: UpdateProvider {
-    let kind: SourceKind = .custom
+package struct CustomSourceProvider: UpdateProvider {
+    package let kind: SourceKind = .custom
 
-    static var configURL: URL {
+    package static var configURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".config/updatescout/sources.json")
     }
 
-    var isAvailable: Bool { FileManager.default.fileExists(atPath: Self.configURL.path) }
+    package var isAvailable: Bool { FileManager.default.fileExists(atPath: Self.configURL.path) }
 
     /// Deliberately not `Result`: its `Failure` must conform to `Error`, and
     /// the failure here is a message for the user, not a thrown value.
@@ -81,7 +81,7 @@ struct CustomSourceProvider: UpdateProvider {
         case failure(String)
     }
 
-    func scan() async -> ScanResult {
+    package func scan() async -> ScanResult {
         guard isAvailable else { return ScanResult() }
 
         // Reading the file and probing PATH both hit the disk, so they belong

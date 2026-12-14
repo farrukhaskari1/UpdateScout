@@ -1,3 +1,4 @@
+import ScoutCore
 import Foundation
 import Combine
 import AppKit
@@ -80,35 +81,13 @@ final class UpdateStore: ObservableObject {
 
     /// Every provider, in the order they're offered in Settings.
     private func allProviders(force: Bool = false) -> [any UpdateProvider] {
-        [
-            SystemUpdateProvider(schedule: systemSchedule, forceRefresh: force,
-                                 patchMinutes: settings.policy.patches, installerMinutes: settings.policy.installers),
-            HomebrewProvider(forceRefresh: force, minutes: settings.policy.formula),
-            SparkleAppProvider(
-                ignoredBundleIDs: settings.ignoredBundleIDs,
-                deduplicateHomebrewCasks: settings.isEnabled(.homebrewCask),
-                coveredGitHubBundleIDs: settings.isEnabled(.githubApp)
-                    ? providerEnvironment.configuredGitHubIDs
-                    : [],
-                macAppStoreCoverageEnabled: settings.isEnabled(.macAppStore) && providerEnvironment.masInstalled,
-                discover: settings.policy.discover, discoverGitHub: settings.policy.gitHub,
-                force: force, catalogMinutes: settings.policy.catalog
-            ),
-            GitHubAppProvider(ignoredBundleIDs: settings.ignoredBundleIDs),
-            MacAppStoreProvider(),
-            MiseProvider(),
-            RustupProvider(),
-            NpmProvider(),
-            PipxProvider(),
-            UvToolProvider(),
-            PipProvider(),
-            GemProvider(),
-            CargoProvider(),
-            GoBinaryProvider(),
-            ComposerProvider(),
-            MacPortsProvider(),
-            CustomSourceProvider()
-        ]
+        let policy = settings.policy
+        return ScoutEngine.providers(systemSchedule: systemSchedule, ignored: settings.ignoredBundleIDs,
+            casks: settings.isEnabled(.homebrewCask),
+            pins: settings.isEnabled(.githubApp) ? providerEnvironment.configuredGitHubIDs : [],
+            mas: settings.isEnabled(.macAppStore) && providerEnvironment.masInstalled,
+            force: force, patches: policy.patches, installers: policy.installers,
+            formula: policy.formula, discover: policy.discover, gitHub: policy.gitHub, catalog: policy.catalog)
     }
 
     init() {

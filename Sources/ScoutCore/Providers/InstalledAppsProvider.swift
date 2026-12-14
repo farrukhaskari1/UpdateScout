@@ -2,17 +2,17 @@ import Foundation
 import os
 
 /// A `.app` bundle found on disk.
-struct InstalledApp: Sendable {
-    let name: String
-    let bundleID: String
-    let path: String
-    let shortVersion: String   // CFBundleShortVersionString — what humans see
-    let buildVersion: String   // CFBundleVersion — what Sparkle compares
-    let feedURL: URL?
+package struct InstalledApp: Sendable {
+    package let name: String
+    package let bundleID: String
+    package let path: String
+    package let shortVersion: String   // CFBundleShortVersionString — what humans see
+    package let buildVersion: String   // CFBundleVersion — what Sparkle compares
+    package let feedURL: URL?
 }
 
 /// Walks the Applications folders and reads each bundle's Info.plist.
-enum AppInventory {
+package enum AppInventory {
 
     static let searchRoots: [String] = {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -33,7 +33,7 @@ enum AppInventory {
 
     /// Walking every bundle costs a few hundred plist reads, and two providers
     /// need the same list, so results are reused for a minute.
-    static func scan() -> [InstalledApp] {
+    package static func scan() -> [InstalledApp] {
         if let apps = cache.withLock({ cached -> [InstalledApp]? in
             guard let cached, Date.now.timeIntervalSince(cached.stamp) < 60 else { return nil }
             return cached.apps
@@ -431,16 +431,16 @@ struct SparkleAppProvider: UpdateProvider {
 /// { "com.example.MyApp": "owner/repo" }
 /// ```
 /// Keys are bundle identifiers; values are GitHub `owner/repo` slugs.
-struct GitHubAppProvider: UpdateProvider {
-    let kind: SourceKind = .githubApp
+package struct GitHubAppProvider: UpdateProvider {
+    package let kind: SourceKind = .githubApp
     let ignoredBundleIDs: Set<String>
 
-    static var configURL: URL {
+    package static var configURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".config/updatescout/github-apps.json")
     }
 
-    var isAvailable: Bool { FileManager.default.fileExists(atPath: Self.configURL.path) }
+    package var isAvailable: Bool { FileManager.default.fileExists(atPath: Self.configURL.path) }
 
     private struct PinnedApp: Sendable {
         let app: InstalledApp
@@ -452,14 +452,14 @@ struct GitHubAppProvider: UpdateProvider {
         let issue: ScanIssue?
     }
 
-    static func configuredBundleIDs() -> Set<String> {
+    package static func configuredBundleIDs() -> Set<String> {
         guard let data = try? Data(contentsOf: configURL),
               let mapping = try? JSONSerialization.jsonObject(with: data) as? [String: String]
         else { return [] }
         return Set(mapping.keys)
     }
 
-    func scan() async -> ScanResult {
+    package func scan() async -> ScanResult {
         guard isAvailable,
               let data = try? Data(contentsOf: Self.configURL),
               let mapping = try? JSONSerialization.jsonObject(with: data) as? [String: String],

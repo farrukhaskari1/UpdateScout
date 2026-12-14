@@ -1,3 +1,4 @@
+@testable import ScoutCore
 import Testing
 @testable import UpdateScout
 

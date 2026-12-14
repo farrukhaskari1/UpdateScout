@@ -1,14 +1,14 @@
 import Foundation
 
 /// Download the public catalog once. Match locally, never sending inventory to a search engine.
-struct ReleaseDiscovery: Codable, Sendable {
-    struct Match: Codable, Sendable {
-        let version: String
-        let homepage: URL
+package struct ReleaseDiscovery: Codable, Sendable {
+    package struct Match: Codable, Sendable {
+        package let version: String
+        package let homepage: URL
         let file: String
         let repository: String?
 
-        var confidence: String {
+        package var confidence: String {
             repository == nil ? "Catalog · bundle and filename match" : "GitHub release · catalog match"
         }
     }

@@ -1,25 +1,25 @@
 import Foundation
 
 /// The continuation runs the rest of the scan once cask ownership is known.
-protocol CaskInventoryProvider: UpdateProvider {
+package protocol CaskInventoryProvider: UpdateProvider {
     func prepareInventory() async -> any UpdateProvider
 }
 
-struct ProviderReport: Sendable {
-    let kind: SourceKind
-    let result: ScanResult
-    let seconds: Double
-    var failed: Bool { result.issues.contains { $0.severity == .failed } }
+package struct ProviderReport: Sendable {
+    package let kind: SourceKind
+    package let result: ScanResult
+    package let seconds: Double
+    package var failed: Bool { result.issues.contains { $0.severity == .failed } }
 }
 
-enum ScanScheduler {
+package enum ScanScheduler {
     private enum Event: Sendable {
         case ready(any UpdateProvider, ContinuousClock.Instant)
         case finished(ProviderReport)
     }
 
     @MainActor
-    static func run(_ providers: [any UpdateProvider], limit: Int = 4,
+    package static func run(_ providers: [any UpdateProvider], limit: Int = 4,
                     onResult: (ProviderReport) -> Void) async {
         precondition(limit > 0)
         var queue = providers

@@ -11,14 +11,14 @@ sed -i '' -e 's/private func performScan/func performScan/' \
     -e 's/settings.lastScanDate = now/\/\/ benchmark/' \
     -e 's/^        notifyIfNeeded()/        \/\/ benchmark/' Sources/UpdateScout/Core/UpdateStore.swift
 set --
-if [[ -f Sources/UpdateScout/Core/ScanCache.swift ]]; then
+if [[ -f Sources/ScoutCore/ScanCache.swift ]]; then
     if [[ -f Sources/UpdateScout/Core/ActivityLog.swift ]]; then
         sed -i '' 's/URL.applicationSupportDirectory/URL(fileURLWithPath: FileManager.default.currentDirectoryPath)/' Sources/UpdateScout/Core/ActivityLog.swift
     fi
     set -- -Xswiftc -DSCOUT_TIMINGS
-    sed -i '' 's/URL.cachesDirectory/URL(fileURLWithPath: FileManager.default.currentDirectoryPath)/' Sources/UpdateScout/Core/ScanCache.swift
+    sed -i '' 's/URL.cachesDirectory/URL(fileURLWithPath: FileManager.default.currentDirectoryPath)/' Sources/ScoutCore/ScanCache.swift
 fi
-if grep -q 'actor Schedule' Sources/UpdateScout/Providers/AppleProviders.swift; then
+if grep -q 'actor Schedule' Sources/ScoutCore/Providers/AppleProviders.swift; then
     set -- "$@" -Xswiftc -DSCOUT_SCHEDULE
 fi
 SCOUT_BENCH=1 swift test -c release "$@" --filter liveBenchmark

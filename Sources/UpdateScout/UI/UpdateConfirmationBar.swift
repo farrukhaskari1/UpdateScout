@@ -1,3 +1,4 @@
+import ScoutCore
 import SwiftUI
 
 struct UpdateConfirmationBar: View {

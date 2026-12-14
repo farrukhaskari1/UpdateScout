@@ -1,3 +1,4 @@
+import ScoutCore
 import SwiftUI
 
 /// Stable panel navigation with transient status and search beneath it.

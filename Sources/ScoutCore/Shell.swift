@@ -1,17 +1,17 @@
 @preconcurrency import Foundation
 import os
 
-struct CommandResult: Sendable {
-    let stdout: String
-    let stderr: String
-    let exitCode: Int32
-    var ok: Bool { exitCode == 0 }
+package struct CommandResult: Sendable {
+    package let stdout: String
+    package let stderr: String
+    package let exitCode: Int32
+    package var ok: Bool { exitCode == 0 }
 }
 
-enum ShellError: Error { case notFound(String) }
+package enum ShellError: Error { case notFound(String) }
 
 /// Runs external tools with the user's real login PATH.
-enum Shell {
+package enum Shell {
     private static let pathCache = OSAllocatedUnfairLock(initialState: String?.none)
     private static let whichCache = OSAllocatedUnfairLock(initialState: [String: String?]())
     private static let fallbackPath = [
@@ -20,7 +20,7 @@ enum Shell {
         "/usr/bin", "/bin", "/usr/sbin", "/sbin"
     ]
 
-    static var searchPath: String {
+    package static var searchPath: String {
         if let cached = pathCache.withLock({ $0 }) { return cached }
         var parts: [String] = []
         if let result = try? runRaw(
@@ -48,7 +48,7 @@ enum Shell {
         }
     }
 
-    static var childEnvironment: [String: String] {
+    package static var childEnvironment: [String: String] {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = searchPath
         environment["HOME"] = FileManager.default.homeDirectoryForCurrentUser.path
@@ -61,7 +61,7 @@ enum Shell {
         return environment
     }
 
-    static func which(_ name: String) -> String? {
+    package static func which(_ name: String) -> String? {
         let cached = whichCache.withLock { cache -> (Bool, String?) in
             (cache.keys.contains(name), cache[name] ?? nil)
         }
@@ -84,25 +84,25 @@ enum Shell {
         return resolved
     }
 
-    static func has(_ name: String) -> Bool { which(name) != nil }
+    package static func has(_ name: String) -> Bool { which(name) != nil }
 
     /// Newly installed runtimes and package managers must be discoverable by
     /// the refresh that follows an in-app setup action.
-    static func invalidateExecutableCache() {
+    package static func invalidateExecutableCache() {
         pathCache.withLock { $0 = nil }
         whichCache.withLock { $0.removeAll() }
     }
 
     /// Quote one value as a literal zsh argument. Used for generated scripts,
     /// never for an entire command line.
-    static func quoteArgument(_ value: String) -> String {
+    package static func quoteArgument(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Replace a command-template placeholder with one safely quoted argument.
     /// Existing templates often wrap `{name}` in their own single or double
     /// quotes; remove that wrapper first so the quotes don't become data.
-    static func replacingShellPlaceholder(
+    package static func replacingShellPlaceholder(
         in template: String,
         placeholder: String,
         with value: String
@@ -114,12 +114,12 @@ enum Shell {
             .replacingOccurrences(of: placeholder, with: quoted)
     }
 
-    static func requiresAdministratorPrivileges(_ command: String) -> Bool {
+    package static func requiresAdministratorPrivileges(_ command: String) -> Bool {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed == "sudo" || trimmed.hasPrefix("sudo ")
     }
 
-    static func isPermissionFailure(_ result: CommandResult) -> Bool {
+    package static func isPermissionFailure(_ result: CommandResult) -> Bool {
         let message = (result.stderr + "\n" + result.stdout).lowercased()
         return [
             "permission denied", "operation not permitted", "not authorized",
@@ -130,7 +130,7 @@ enum Shell {
 
     /// Run one confirmed update. Ordinary commands stay under the current user;
     /// a leading `sudo` is replaced by the standard macOS administrator prompt.
-    static func runUpdateCommand(
+    package static func runUpdateCommand(
         _ command: String,
         allowAdministratorPrivileges: Bool = false,
         timeout: TimeInterval = 30 * 60
@@ -166,7 +166,7 @@ enum Shell {
 
     /// Only built-in providers with known root-owned executables may elevate.
     /// Custom commands still get the Copy Command fallback.
-    static func trustedPrivilegedCommand(_ command: String) -> String? {
+    package static func trustedPrivilegedCommand(_ command: String) -> String? {
         let stripped = command
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .dropFirst("sudo".count)
@@ -192,7 +192,7 @@ enum Shell {
         return owner.intValue == 0 && permissions.intValue & 0o022 == 0
     }
 
-    static func conciseError(from result: CommandResult) -> String {
+    package static func conciseError(from result: CommandResult) -> String {
         let raw = result.stderr.nonEmpty ?? result.stdout.nonEmpty ?? "Command exited with status \(result.exitCode)."
         let singleLine = raw
             .split(whereSeparator: \.isNewline)
@@ -202,19 +202,19 @@ enum Shell {
     }
 
     @discardableResult
-    static func run(_ tool: String, _ arguments: [String], timeout: TimeInterval = 120) throws -> CommandResult {
+    package static func run(_ tool: String, _ arguments: [String], timeout: TimeInterval = 120) throws -> CommandResult {
         guard let executable = which(tool) else { throw ShellError.notFound(tool) }
         return try runRaw(executable: executable, arguments: arguments, environment: childEnvironment, timeout: timeout)
     }
 
-    static func runAsync(_ tool: String, _ arguments: [String], timeout: TimeInterval = 120) async -> CommandResult? {
+    package static func runAsync(_ tool: String, _ arguments: [String], timeout: TimeInterval = 120) async -> CommandResult? {
         guard let executable = which(tool) else { return nil }
         return await runRawAsync(executable: executable, arguments: arguments, timeout: timeout)
     }
 
     /// Cancelling the caller terminates the current subprocess, escalating to
     /// SIGKILL only if that same process is still alive three seconds later.
-    static func runRawAsync(
+    package static func runRawAsync(
         executable: String, arguments: [String], timeout: TimeInterval = 120
     ) async -> CommandResult? {
         let execution = ProcessExecution(
@@ -233,7 +233,7 @@ enum Shell {
         return Task.isCancelled ? nil : result
     }
 
-    static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+    package static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 continuation.resume(returning: work())
@@ -241,7 +241,7 @@ enum Shell {
         }
     }
 
-    static func runRaw(
+    package static func runRaw(
         executable: String, arguments: [String], environment: [String: String]?, timeout: TimeInterval
     ) throws -> CommandResult {
         try ProcessExecution(

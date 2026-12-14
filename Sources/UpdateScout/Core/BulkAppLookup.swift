@@ -1,3 +1,4 @@
+import ScoutCore
 import Foundation
 
 enum BulkLookupProvider: String, CaseIterable, Identifiable, Sendable {

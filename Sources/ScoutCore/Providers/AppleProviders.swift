@@ -56,11 +56,11 @@ struct MacAppStoreProvider: UpdateProvider {
 }
 
 /// macOS system and Apple-supplied software updates.
-struct SystemUpdateProvider: UpdateProvider {
-    let kind: SourceKind = .macOSSystem
-    var isAvailable: Bool { FileManager.default.isExecutableFile(atPath: "/usr/sbin/softwareupdate") }
+package struct SystemUpdateProvider: UpdateProvider {
+    package let kind: SourceKind = .macOSSystem
+    package var isAvailable: Bool { FileManager.default.isExecutableFile(atPath: "/usr/sbin/softwareupdate") }
 
-    enum Check: String, Sendable {
+    package enum Check: String, Sendable {
         case patches = "--list"
         case installers = "--list-full-installers"
 
@@ -68,7 +68,8 @@ struct SystemUpdateProvider: UpdateProvider {
     }
 
     // Keep executable results in memory only. Each store owns one schedule.
-    actor Schedule {
+    package actor Schedule {
+        package init() {}
         struct Entry: Sendable {
             let date: Date
             let items: [UpdateItem]
@@ -100,7 +101,7 @@ struct SystemUpdateProvider: UpdateProvider {
                                 timeout: check == .patches ? 300 : 180)
     }
 
-    func scan() async -> ScanResult {
+    package func scan() async -> ScanResult {
         guard isAvailable, !Task.isCancelled else { return ScanResult() }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let installed = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"

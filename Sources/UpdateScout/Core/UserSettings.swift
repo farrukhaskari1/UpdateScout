@@ -1,3 +1,4 @@
+import ScoutCore
 import Foundation
 import Combine
 import ServiceManagement

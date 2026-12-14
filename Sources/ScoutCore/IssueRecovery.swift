@@ -2,13 +2,13 @@ import Foundation
 
 /// A safe way to resolve a skipped source without modifying protected system
 /// runtimes. The optional command is confirmed before execution.
-struct IssueRecovery: Hashable, Sendable {
-    let label: String
-    let command: String?
-    let disablesSource: SourceKind?
-    let enablesSource: SourceKind?
+package struct IssueRecovery: Hashable, Sendable {
+    package let label: String
+    package let command: String?
+    package let disablesSource: SourceKind?
+    package let enablesSource: SourceKind?
 
-    init(
+    package init(
         label: String,
         command: String? = nil,
         disablesSource: SourceKind? = nil,

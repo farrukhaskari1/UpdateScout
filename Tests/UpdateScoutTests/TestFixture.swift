@@ -1,3 +1,4 @@
+@testable import ScoutCore
 import Foundation
 
 enum TestFixture {

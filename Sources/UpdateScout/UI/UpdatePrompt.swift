@@ -1,3 +1,4 @@
+import ScoutCore
 enum UpdatePrompt {
     case updates([UpdateItem])
     case recovery(ScanIssue)

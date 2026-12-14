@@ -1,3 +1,4 @@
+import ScoutCore
 import SwiftUI
 
 /// Visually compact while retaining a descriptive VoiceOver and Voice Control label.

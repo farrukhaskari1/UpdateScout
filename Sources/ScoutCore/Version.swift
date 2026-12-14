@@ -1,7 +1,7 @@
 import Foundation
 
 /// Loose comparison for the version formats emitted by supported ecosystems.
-enum Version {
+package enum Version {
     private enum Component: Equatable {
         case number(Int)
         case text(String)
@@ -66,7 +66,7 @@ enum Version {
     }
 
     /// `.orderedAscending` means `lhs` is older than `rhs`.
-    static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
+    package static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
         let left = parse(lhs)
         let right = parse(rhs)
         let coreComparison = compare(left.core, right.core, missingNumbersAreZero: true)
@@ -110,18 +110,18 @@ enum Version {
         return .orderedSame
     }
 
-    static func isNewer(_ candidate: String, than installed: String) -> Bool {
+    package static func isNewer(_ candidate: String, than installed: String) -> Bool {
         guard isUsable(candidate), isUsable(installed) else { return false }
         return compare(installed, candidate) == .orderedAscending
     }
 
-    static func isUsable(_ raw: String) -> Bool { raw.contains(where: \.isNumber) }
+    package static func isUsable(_ raw: String) -> Bool { raw.contains(where: \.isNumber) }
 
-    static func highest(_ versions: [String]) -> String? {
+    package static func highest(_ versions: [String]) -> String? {
         versions.max { compare($0, $1) == .orderedAscending }
     }
 
-    static func bump(from installed: String, to latest: String) -> Bump {
+    package static func bump(from installed: String, to latest: String) -> Bump {
         let lhs = parse(installed).core
         let rhs = parse(latest).core
         func number(_ list: [Component], _ index: Int) -> Int? {
@@ -133,5 +133,5 @@ enum Version {
         return .patch
     }
 
-    enum Bump: Equatable, Sendable { case major, minor, patch }
+    package enum Bump: Equatable, Sendable { case major, minor, patch }
 }

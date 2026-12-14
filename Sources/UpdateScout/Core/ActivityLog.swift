@@ -1,3 +1,4 @@
+import ScoutCore
 import Foundation
 
 struct ActivityEntry: Codable, Identifiable, Sendable {

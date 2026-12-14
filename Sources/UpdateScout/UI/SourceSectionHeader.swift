@@ -1,3 +1,4 @@
+import ScoutCore
 import SwiftUI
 
 /// A quiet divider for one source in the always-expanded update list.

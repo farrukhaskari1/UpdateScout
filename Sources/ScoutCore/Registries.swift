@@ -6,15 +6,15 @@ import Foundation
 ///
 /// A named struct rather than a tuple so it is unambiguously `Sendable` when
 /// it crosses into a task group.
-struct PackageRef: Sendable {
-    let name: String
-    let version: String
+package struct PackageRef: Sendable {
+    package let name: String
+    package let version: String
     /// Go module path, GitHub `owner/repo`, or whatever else the provider needs.
-    let extra: String?
+    package let extra: String?
     /// Bundle identifier, when this ref came from an installed app.
-    let bundleID: String?
+    package let bundleID: String?
 
-    init(name: String, version: String, extra: String? = nil, bundleID: String? = nil) {
+    package init(name: String, version: String, extra: String? = nil, bundleID: String? = nil) {
         self.name = name
         self.version = version
         self.extra = extra
@@ -22,12 +22,12 @@ struct PackageRef: Sendable {
     }
 }
 
-struct OfficialAppRelease: Sendable, Equatable {
-    let version: String
-    let infoURL: URL
+package struct OfficialAppRelease: Sendable, Equatable {
+    package let version: String
+    package let infoURL: URL
 }
 
-enum Registries {
+package enum Registries {
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -48,7 +48,7 @@ enum Registries {
     }
 
     /// Latest non-yanked, non-prerelease version on PyPI.
-    static func pypiLatest(_ package: String) async -> String? {
+    package static func pypiLatest(_ package: String) async -> String? {
         guard let encoded = package.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://pypi.org/pypi/\(encoded)/json"),
               let root = await json(url) as? [String: Any],
@@ -59,7 +59,7 @@ enum Registries {
     }
 
     /// Latest published version on crates.io.
-    static func cratesLatest(_ crate: String) async -> String? {
+    package static func cratesLatest(_ crate: String) async -> String? {
         guard let encoded = crate.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://crates.io/api/v1/crates/\(encoded)"),
               let root = await json(url) as? [String: Any],
@@ -69,7 +69,7 @@ enum Registries {
     }
 
     /// Latest tagged version of a Go module via the module proxy.
-    static func goModuleLatest(_ modulePath: String) async -> String? {
+    package static func goModuleLatest(_ modulePath: String) async -> String? {
         // The proxy requires uppercase letters to be escaped as "!" + lowercase.
         let escaped = modulePath.map { char -> String in
             char.isUppercase ? "!\(char.lowercased())" : String(char)
@@ -82,7 +82,7 @@ enum Registries {
     }
 
     /// Latest non-draft, non-prerelease release tag for `owner/repo`.
-    static func githubLatestRelease(_ repo: String) async -> (tag: String, url: URL?)? {
+    package static func githubLatestRelease(_ repo: String) async -> (tag: String, url: URL?)? {
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { return nil }
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -110,13 +110,13 @@ enum Registries {
         "org.pqrs.Karabiner-Elements.Settings": "pqrs-org/Karabiner-Elements"
     ]
 
-    static let officialAppBundleIDs: Set<String> = Set([
+    package static let officialAppBundleIDs: Set<String> = Set([
         "com.1password.1password",
         "com.google.Chrome",
         "com.tinyspeck.slackmacgap"
     ]).union(officialGitHubAppRepositories.keys)
 
-    static func officialAppLatest(_ bundleID: String) async -> OfficialAppRelease? {
+    package static func officialAppLatest(_ bundleID: String) async -> OfficialAppRelease? {
         switch bundleID {
         case "com.google.Chrome":
             #if arch(arm64)
@@ -161,7 +161,7 @@ enum Registries {
 
     /// Extract a dotted numeric version immediately following a stable marker.
     /// Kept pure so vendor-page changes can be covered by fixture tests.
-    static func firstVersion(in data: Data, after marker: String) -> String? {
+    package static func firstVersion(in data: Data, after marker: String) -> String? {
         guard let text = String(data: data, encoding: .utf8) else { return nil }
         var remainder = text[...]
         while let markerRange = remainder.range(of: marker) {
@@ -177,7 +177,7 @@ enum Registries {
 
     /// Automatic checks reuse the compact index for an hour. Manual checks
     /// always revalidate, including for releases newer than local brew metadata.
-    static func homebrewFormulaVersions(force: Bool, minutes: Int) async -> [String: String]? {
+    package static func homebrewFormulaVersions(force: Bool, minutes: Int) async -> [String: String]? {
         let cached = ScanCache.load(FormulaIndex.self, from: FormulaIndex.file)
         if let cached, cached.fresh(at: .now, force: force, minutes: minutes) { return cached.versions }
         guard let url = URL(string: "https://formulae.brew.sh/api/formula.json") else {
@@ -219,7 +219,7 @@ enum Registries {
     }
 
     /// Fetch raw bytes (used for Sparkle appcast XML).
-    static func data(from url: URL) async -> Data? {
+    package static func data(from url: URL) async -> Data? {
         do {
             let (data, response) = try await session.data(from: url)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
@@ -230,7 +230,7 @@ enum Registries {
     }
 
     /// Run up to `limit` async lookups at a time.
-    static func mapConcurrently<Input: Sendable, Output: Sendable>(
+    package static func mapConcurrently<Input: Sendable, Output: Sendable>(
         _ inputs: [Input],
         limit: Int = 8,
         transform: @escaping @Sendable (Input) async -> Output?

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where an outdated thing came from.
-enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
+package enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case homebrewFormula
     case homebrewCask
     case macAppStore
@@ -22,9 +22,9 @@ enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Anything the user declared in `~/.config/updatescout/sources.json`.
     case custom
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .homebrewFormula: return "Homebrew Formulae"
         case .homebrewCask:    return "Homebrew Casks"
@@ -47,7 +47,7 @@ enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var symbol: String {
+    package var symbol: String {
         switch self {
         case .homebrewFormula, .homebrewCask, .macports: return "shippingbox"
         case .custom:                         return "puzzlepiece.extension"
@@ -62,7 +62,7 @@ enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     /// Display order in the menu.
-    var rank: Int {
+    package var rank: Int {
         switch self {
         case .macOSSystem:     return 0
         case .homebrewCask:    return 1
@@ -86,7 +86,7 @@ enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this is a GUI application (vs a CLI tool).
-    var isApplication: Bool {
+    package var isApplication: Bool {
         switch self {
         case .homebrewCask, .macAppStore, .sparkleApp, .githubApp, .macOSSystem: return true
         default: return false
@@ -95,27 +95,27 @@ enum SourceKind: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 /// One thing that has a newer version available.
-struct UpdateItem: Identifiable, Hashable, Sendable {
-    let source: SourceKind
-    let name: String
-    let installedVersion: String
-    let latestVersion: String
+package struct UpdateItem: Identifiable, Hashable, Sendable {
+    package let source: SourceKind
+    package let name: String
+    package let installedVersion: String
+    package let latestVersion: String
     /// The command you'd run to upgrade it, or nil for things you update by hand.
-    let upgradeCommand: String?
+    package let upgradeCommand: String?
     /// Release notes / download page, if we know one.
-    let infoURL: URL?
+    package let infoURL: URL?
     /// Bundle identifier for GUI apps, so the user can mute a noisy one.
-    let ignoreKey: String?
+    package let ignoreKey: String?
     /// Path to a `.app` bundle, so the row can show the real icon.
-    let iconPath: String?
+    package let iconPath: String?
     /// Stable section identity for user-defined tools, so renaming a tool's
     /// display title doesn't silently discard its collapse state.
-    let groupID: String?
+    package let groupID: String?
     /// Section heading override, so each user-defined tool gets its own group
     /// instead of everything landing in one "Custom" pile.
-    let groupTitle: String?
+    package let groupTitle: String?
 
-    init(source: SourceKind,
+    package init(source: SourceKind,
          name: String,
          installedVersion: String,
          latestVersion: String,
@@ -137,59 +137,36 @@ struct UpdateItem: Identifiable, Hashable, Sendable {
         self.groupTitle = groupTitle
     }
 
-    var id: String { "\(groupKey):\(name)" }
+    package var id: String { "\(groupKey):\(name)" }
 
     /// Which section this belongs to, and the key the collapse state persists
     /// under. Built-ins group by source; custom tools group by their declared
     /// `id`, never by their display title.
-    var groupKey: String {
+    package var groupKey: String {
         guard let groupID else { return source.rawValue }
         return "\(source.rawValue)|\(groupID)"
     }
 
-    var bump: Version.Bump { Version.bump(from: installedVersion, to: latestVersion) }
+    package var bump: Version.Bump { Version.bump(from: installedVersion, to: latestVersion) }
 
-    var versionSummary: String { "\(installedVersion) → \(latestVersion)" }
+    package var versionSummary: String { "\(installedVersion) → \(latestVersion)" }
 
     /// Includes the offered version so a newer release of an already-outdated
     /// package can trigger a fresh notification.
-    var notificationID: String { "\(id):\(latestVersion)" }
-}
-
-/// Updates from one source, ready for a `ForEach`.
-///
-/// A named type rather than a tuple: Swift key paths can't address tuple
-/// elements, so `ForEach` over an array of tuples doesn't compile. `id` is the
-/// group key — a source's raw value for built-ins, `custom|<tool id>` otherwise.
-struct SourceGroup: Identifiable {
-    /// Stable across launches — this is also the collapse-state key.
-    let id: String
-    let kind: SourceKind
-    let title: String
-    let items: [UpdateItem]
-
-    var symbol: String { kind.symbol }
-    var rank: Int { kind.rank }
-}
-
-/// A toggleable source in Settings, and whether its backing tool exists.
-struct SourceOption: Identifiable, Sendable {
-    let kind: SourceKind
-    let installed: Bool
-    var id: SourceKind { kind }
+    package var notificationID: String { "\(id):\(latestVersion)" }
 }
 
 /// Why a source produced no results.
 ///
 /// A deliberate skip and a genuine failure look identical if you render both as
 /// a warning, which makes working-as-designed behaviour look broken.
-enum IssueSeverity: Sendable {
+package enum IssueSeverity: Sendable {
     /// We chose not to check — nothing is wrong.
     case skipped
     /// We tried and couldn't.
     case failed
 
-    var symbol: String {
+    package var symbol: String {
         switch self {
         case .skipped: return "minus.circle"
         case .failed:  return "exclamationmark.triangle.fill"
@@ -198,20 +175,20 @@ enum IssueSeverity: Sendable {
 }
 
 /// A source produced no results, surfaced so silent gaps don't read as "all up to date".
-struct ScanIssue: Identifiable, Hashable, Sendable {
-    let source: SourceKind
+package struct ScanIssue: Identifiable, Hashable, Sendable {
+    package let source: SourceKind
     /// Optional app/tool name when the issue belongs to one inventory item.
-    let subject: String?
-    let message: String
-    let severity: IssueSeverity
-    let recovery: IssueRecovery?
-    let iconPath: String?
+    package let subject: String?
+    package let message: String
+    package let severity: IssueSeverity
+    package let recovery: IssueRecovery?
+    package let iconPath: String?
     /// Optional private discriminator for otherwise identical visible issues.
     /// For app-specific issues this is the bundle path, which is intentionally
     /// not added to the user-facing message.
-    let identity: String?
+    package let identity: String?
 
-    init(
+    package init(
         source: SourceKind,
         subject: String? = nil,
         message: String,
@@ -229,26 +206,42 @@ struct ScanIssue: Identifiable, Hashable, Sendable {
         self.identity = identity
     }
 
-    var id: String { "\(source.rawValue):\(identity ?? subject ?? ""):\(message)" }
+    package var id: String { "\(source.rawValue):\(identity ?? subject ?? ""):\(message)" }
 }
 
 
-struct ScanResult: Sendable {
-    var items: [UpdateItem] = []
-    var issues: [ScanIssue] = []
+package struct ScanResult: Sendable {
+    package var items: [UpdateItem] = []
+    package var issues: [ScanIssue] = []
 
-    var discoveries: [String: ReleaseDiscovery.Match] = [:]
-    var reusedChecks: [SystemUpdateProvider.Check: Date] = [:]
+    package var discoveries: [String: ReleaseDiscovery.Match] = [:]
+    package var reusedChecks: [SystemUpdateProvider.Check: Date] = [:]
 
-    static func + (lhs: ScanResult, rhs: ScanResult) -> ScanResult {
+    package init(items: [UpdateItem] = [], issues: [ScanIssue] = [],
+                 discoveries: [String: ReleaseDiscovery.Match] = [:],
+                 reusedChecks: [SystemUpdateProvider.Check: Date] = [:]) {
+        self.items = items
+        self.issues = issues
+        self.discoveries = discoveries
+        self.reusedChecks = reusedChecks
+    }
+
+    package static func + (lhs: ScanResult, rhs: ScanResult) -> ScanResult {
         ScanResult(items: lhs.items + rhs.items, issues: lhs.issues + rhs.issues,
                    discoveries: lhs.discoveries.merging(rhs.discoveries) { _, new in new },
                    reusedChecks: lhs.reusedChecks.merging(rhs.reusedChecks) { _, new in new })
     }
 }
 
-/// Everything a provider needs to know, and how it reports back.
-protocol UpdateProvider: Sendable {
+package extension String {
+    /// Trimmed text when useful for a user-facing diagnostic.
+    var nonEmpty: String? {
+        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+package protocol UpdateProvider: Sendable {
     var kind: SourceKind { get }
     /// Cheap check — is the underlying tool even installed?
     var isAvailable: Bool { get }
@@ -266,13 +259,5 @@ extension UpdateProvider {
         ScanResult(items: [], issues: [
             ScanIssue(source: kind, message: message, severity: .skipped, recovery: recovery)
         ])
-    }
-}
-
-extension String {
-    /// Trimmed text when useful for a user-facing diagnostic.
-    var nonEmpty: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

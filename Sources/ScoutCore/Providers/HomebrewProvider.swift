@@ -4,7 +4,7 @@ import os
 /// `brew outdated --json=v2 --greedy` covers both CLI formulae and GUI casks.
 ///
 /// Emits into two buckets so the menu can separate "apps" from "command line tools".
-struct HomebrewProvider: CaskInventoryProvider {
+package struct HomebrewProvider: CaskInventoryProvider {
     private let forceRefresh: Bool
     private var prepared = false
     private var refreshIssue: ScanIssue?
@@ -16,8 +16,8 @@ struct HomebrewProvider: CaskInventoryProvider {
         self.minutes = minutes
     }
 
-    let kind: SourceKind = .homebrewFormula
-    var isAvailable: Bool { Shell.has("brew") }
+    package let kind: SourceKind = .homebrewFormula
+    package var isAvailable: Bool { Shell.has("brew") }
 
     /// Cask tokens installed on this machine — used to stop the Sparkle scanner
     /// from reporting apps Homebrew already manages.
@@ -37,7 +37,7 @@ struct HomebrewProvider: CaskInventoryProvider {
         let version: String
     }
 
-    func prepareInventory() async -> any UpdateProvider {
+    package func prepareInventory() async -> any UpdateProvider {
         // `brew outdated` can use locally cached API metadata without learning
         // about a release that has just landed. `update-if-needed` is the cheap,
         // supported way to refresh that metadata: it is normally a no-op, but it
@@ -66,7 +66,7 @@ struct HomebrewProvider: CaskInventoryProvider {
         return next
     }
 
-    func scan() async -> ScanResult {
+    package func scan() async -> ScanResult {
         guard isAvailable, !Task.isCancelled else { return ScanResult() }
         if !prepared { return await prepareInventory().scan() }
 
@@ -241,7 +241,7 @@ struct HomebrewProvider: CaskInventoryProvider {
         return inventory
     }
 
-    static func managesApp(at path: String) -> Bool {
+    package static func managesApp(at path: String) -> Bool {
         let url = URL(fileURLWithPath: path).standardizedFileURL
         return caskApps.withLock { inventory in
             if inventory.paths.contains(url.path) { return true }
