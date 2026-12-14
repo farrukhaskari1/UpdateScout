@@ -4,10 +4,17 @@ import AppKit
 enum DashboardPage: String, CaseIterable, Identifiable {
     static let defaultsKey = "dashboardPage"
     case apps
+    case timings
     case settings
 
     var id: String { rawValue }
-    var title: String { self == .apps ? "Installed Apps" : "Settings" }
+    var title: String {
+        switch self {
+        case .apps: "Installed Apps"
+        case .timings: "Scan Times"
+        case .settings: "Settings"
+        }
+    }
 }
 
 @MainActor
@@ -23,13 +30,15 @@ struct DashboardView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 280)
+            .frame(width: 390)
             .padding()
 
             Divider()
 
             if page == DashboardPage.settings.rawValue {
                 SettingsPane()
+            } else if page == DashboardPage.timings.rawValue {
+                ScanTimesView()
             } else {
                 InstalledAppsView()
             }
@@ -148,6 +157,13 @@ private struct InstalledAppsView: View {
                         }
 
                         Spacer()
+
+                        if let search = WebSearch.releaseURL(for: app.name) {
+                            Link("Search Web", destination: search)
+                                .controlSize(.small)
+                                .help("Search DuckDuckGo for \(app.name) release notes in your browser")
+                                .accessibilityLabel("Search the web for \(app.name) updates")
+                        }
 
                         if let url = lookupResults[BulkAppLookup.identity(for: app)]?.sourceURL {
                             Button("Source") { NSWorkspace.shared.open(url) }
@@ -357,5 +373,43 @@ enum AppVersionLookup {
         components.queryItems = [URLQueryItem(name: parameter, value: value)]
         guard let url = components.url else { return }
         NSWorkspace.shared.open(url)
+    }
+}
+
+private struct ScanTimesView: View {
+    @EnvironmentObject private var store: UpdateStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Scan Times").font(.title2.bold())
+                Spacer()
+                if let seconds = store.scanSeconds {
+                    Text(String(format: "Total %.2f s", seconds)).monospacedDigit()
+                }
+                Button("Check Now", action: store.refresh)
+                    .disabled(store.isScanning || store.isUpdating)
+            }
+            Text(store.isScanning ? store.progressLabel :
+                "Sources run in parallel, so their times can add up to more than the total.")
+                .foregroundStyle(.secondary)
+            if store.reports.isEmpty {
+                Spacer()
+                Text(store.isScanning ? "Waiting for the first source…" : "No results this session.")
+                    .frame(maxWidth: .infinity)
+                Spacer()
+            } else {
+                List(store.reports.sorted { $0.seconds > $1.seconds }, id: \.kind) { report in
+                    HStack {
+                        Text(report.kind == .homebrewFormula ? "Homebrew" : report.kind.title)
+                        Spacer()
+                        Text(report.failed ? "Incomplete" : "\(report.result.items.count) updates")
+                            .foregroundStyle(.secondary)
+                        Text(String(format: "%.2f s", report.seconds))
+                            .monospacedDigit().frame(width: 100, alignment: .trailing)
+                    }
+                }
+            }
+        }.padding()
     }
 }

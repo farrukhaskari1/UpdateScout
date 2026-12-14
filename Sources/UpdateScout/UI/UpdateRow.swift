@@ -45,7 +45,7 @@ struct UpdateRow: View {
             .accessibilityLabel(item.name)
             .accessibilityValue(item.versionSummary)
             .accessibilityHint(helpText)
-            .disabled(updatesDisabled && item.upgradeCommand != nil)
+            .disabled(item.upgradeCommand == nil ? item.infoURL == nil : updatesDisabled)
 
             trailing
                 .animation(.easeInOut(duration: 0.12), value: hovering)
@@ -177,6 +177,9 @@ struct UpdateRow: View {
         if item.infoURL != nil {
             Button(item.upgradeCommand == nil ? "Open download page" : "Open release notes") { onOpen() }
         }
+        if let url = WebSearch.releaseURL(for: item.name) {
+            Button("Search Web for Release Notes") { NSWorkspace.shared.open(url) }
+        }
         if let path = item.iconPath {
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -190,6 +193,7 @@ struct UpdateRow: View {
 
     private var helpText: String {
         if item.upgradeCommand != nil { return "Run the \(item.name) update inside Update Scout" }
+        if item.infoURL == nil { return "Check again to refresh this result" }
         return "Open the download page for \(item.name)"
     }
 

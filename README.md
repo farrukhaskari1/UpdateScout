@@ -73,7 +73,7 @@ Without `--install` it just builds into `./dist/Update Scout.app`.
 
 | Source | How it's checked | Needs |
 |---|---|---|
-| Homebrew formulae | refreshed `brew outdated --json=v2`, plus a live official-API check for explicitly installed formulae | `brew` |
+| Homebrew formulae | refreshed `brew outdated --json=v2`, plus a cached official-API check for explicitly installed formulae | `brew` |
 | Homebrew casks | same, with `--greedy` | `brew` |
 | MacPorts | `port outdated` | `port` |
 | Mac App Store | `mas outdated` | `brew install mas` |
@@ -150,7 +150,9 @@ Apps that don't use Sparkle — Electron apps with bespoke updaters, game launch
 
 For exact bundle IDs with stable vendor-owned endpoints, Update Scout also checks those official sources directly. Current adapters cover Chrome's VersionHistory API, the stable release pages for 1Password and Slack, and official GitHub releases for Karabiner-Elements and SSH Pilot. Recommendation roundups may help discover an app, but are never treated as version authorities.
 
-Use the **Installed Apps** button in the menu header to open the full macOS window. It lists every discovered app and its locally installed version and update coverage. **Check All Apps** performs one opt-in bulk lookup, then displays the latest version, confidence state, summary, and source beside each app. ChatGPT uses the OpenAI Responses API with web search in batches. Claude uses the Anthropic Messages API with server-side web search. Google mode supports existing Programmable Search customers. **Custom AI** supports OpenAI-compatible chat-completions endpoints, including local services; current results depend on whether that service supplies its own web search. Individual search buttons are intentionally omitted.
+Use the **Installed Apps** button in the menu header to open the full macOS window. It lists every discovered app and its locally installed version and update coverage. **Check All Apps** performs one opt-in bulk lookup, then displays the latest version, confidence state, summary, and source beside each app. ChatGPT uses the OpenAI Responses API with web search in batches. Claude uses the Anthropic Messages API with server-side web search. Google mode supports existing Programmable Search customers. **Custom AI** supports OpenAI-compatible chat-completions endpoints, including local services; current results depend on whether that service supplies its own web search.
+
+For a single app, click **Search Web** in Installed Apps or right-click an update and choose **Search Web for Release Notes**. This opens DuckDuckGo in your browser with the name and a fixed release-notes query. No API key is needed. The query excludes the local version, path and bundle ID. Search results never become automatic updates.
 
 Bulk lookup is disabled until the user chooses and configures a service in Settings. Hosted-service keys are stored in the macOS data-protection Keychain, never preferences or project files; local Custom AI endpoints can run without a key. Custom endpoints must use HTTPS unless they resolve to this Mac. The editable prompt, model names, and endpoint URL are stored locally. Before each run, Update Scout confirms that app names and installed versions will be sent to the selected service. Google stopped accepting new Custom Search JSON API customers and has announced its discontinuation for January 2027, so Google mode is intended only for existing credentials.
 
@@ -200,7 +202,9 @@ sensitive security details in a public issue.
 ## Behaviour
 
 - **Refreshes** when you open the menu (if the last scan is over 15 minutes old) and on a background timer, hourly by default. Change the interval in Settings.
-- **Streams results** — Homebrew runs first for cask de-duplication, then up to four independent providers run concurrently.
+- **Streams results** — Up to four providers run together. Sparkle waits for the Homebrew cask inventory to avoid duplicates. Other independent checks can start immediately.
+- **Saved results** appear on launch and remain visible until each source reports. Only scans without provider failures replace the snapshot. Restored rows contain no commands or links. Cancellation restores the previous list.
+- **Scan Times** in the dashboard lists the latest scan’s per-source durations and overall elapsed time. Run `scripts/benchmark.sh` for three live release-mode checks of Homebrew, macOS and Sparkle in a temporary build. This contacts registries and feeds and may refresh Homebrew metadata. It installs no updates.
 - **Dot colour** marks the size of the jump: orange for a major version, blue for minor, grey for a patch.
 - **Right-click any app row** to stop reporting it — useful for one that misreports its version or that you keep deliberately pinned. Ignored bundle IDs are stored in `UserDefaults`.
 - **The refresh button becomes a stop button** mid-scan. Cancelling terminates active provider subprocesses and stops their network tasks.
@@ -214,7 +218,7 @@ sensitive security details in a public issue.
 
 **`brew outdated --greedy` includes self-updating casks.** Apps that update themselves get listed here too. They're filtered when Homebrew records their version as `latest`, but some will still show up and then quietly update themselves before you get to them.
 
-**Homebrew metadata can lag a just-published release.** Update Scout runs Homebrew's lightweight metadata refresh, then independently checks explicitly installed core formulae against the official Homebrew API. Homebrew still performs the actual upgrade.
+**Homebrew metadata can lag a just-published release.** Update Scout runs Homebrew's lightweight metadata refresh, then independently checks explicitly installed core formulae against the official Homebrew API. Automatic scans reuse the compact version index for up to an hour. Click refresh to revalidate immediately. The index and last successful snapshot are stored in `~/Library/Caches/UpdateScout/`. Quit the app and remove that folder to clear both. Homebrew still performs the actual upgrade.
 
 **Launch at login** uses `SMAppService`, which needs the app to live in `/Applications` and carry a signature. The ad-hoc signature from `build.sh` is enough. If you move the bundle after enabling it, toggle it off and on again.
 

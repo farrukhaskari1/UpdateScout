@@ -37,6 +37,10 @@ struct MenuView: View {
                 Divider()
             }
 
+            if let date = store.snapshotDate {
+                Text("Saved results from \(date.formatted(date: .abbreviated, time: .shortened)) · Check to enable updates")
+                    .font(.caption).foregroundStyle(.secondary).padding(6)
+            }
             content(groups)
 
             if let updatePrompt {

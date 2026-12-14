@@ -27,12 +27,13 @@ silently executing privileged changes.
 - Exact official release adapters for Chrome, 1Password, Slack,
   Karabiner-Elements, and SSH Pilot, selected by bundle identifier rather than
   fuzzy app-name matching.
+- Parallel Homebrew and independent scans, conditional formula catalog requests,
+  saved launch results, per-provider timings and per-app browser searches.
 
 ## Next: trust and observability
 
-- Persist successful scan snapshots so results remain visible while a refresh is
-  running and maintain a short, user-controlled history.
-- Add per-provider duration, last-success, and failure details.
+- Extend the last successful snapshot into a short, user-controlled history.
+- Add last-success history and failure details to the Scan Times view.
 - Add a privacy panel listing every executable, registry, and appcast endpoint a
   scan may contact.
 - Capture anonymized diagnostics only as an explicit opt-in; local operation stays

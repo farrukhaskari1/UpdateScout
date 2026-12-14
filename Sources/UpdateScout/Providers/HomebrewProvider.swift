@@ -4,7 +4,13 @@ import os
 /// `brew outdated --json=v2 --greedy` covers both CLI formulae and GUI casks.
 ///
 /// Emits into two buckets so the menu can separate "apps" from "command line tools".
-struct HomebrewProvider: UpdateProvider {
+struct HomebrewProvider: CaskInventoryProvider {
+    private let forceRefresh: Bool
+    private var prepared = false
+    private var refreshIssue: ScanIssue?
+
+    init(forceRefresh: Bool = false) { self.forceRefresh = forceRefresh }
+
     let kind: SourceKind = .homebrewFormula
     var isAvailable: Bool { Shell.has("brew") }
 
@@ -26,9 +32,7 @@ struct HomebrewProvider: UpdateProvider {
         let version: String
     }
 
-    func scan() async -> ScanResult {
-        guard isAvailable else { return ScanResult() }
-
+    func prepareInventory() async -> any UpdateProvider {
         // `brew outdated` can use locally cached API metadata without learning
         // about a release that has just landed. `update-if-needed` is the cheap,
         // supported way to refresh that metadata: it is normally a no-op, but it
@@ -50,7 +54,16 @@ struct HomebrewProvider: UpdateProvider {
             )
         }()
 
-        await Self.cacheInstalledCaskApps()
+        if !Task.isCancelled { await Self.cacheInstalledCaskApps() }
+        var next = self
+        next.prepared = true
+        next.refreshIssue = refreshIssue
+        return next
+    }
+
+    func scan() async -> ScanResult {
+        guard isAvailable, !Task.isCancelled else { return ScanResult() }
+        if !prepared { return await prepareInventory().scan() }
 
         guard let result = await Shell.runAsync(
             "brew",
@@ -84,7 +97,7 @@ struct HomebrewProvider: UpdateProvider {
             )
             let installed = Self.installedRequestedFormulae(from: inventoryData)
                 .filter { !alreadyReported.contains($0.name) }
-            if let latestVersions = await Registries.homebrewFormulaVersions() {
+            if !installed.isEmpty, let latestVersions = await Registries.homebrewFormulaVersions(force: forceRefresh) {
                 let fresh = installed.compactMap { formula -> UpdateItem? in
                     guard let latest = latestVersions[formula.name],
                           Version.isNewer(latest, than: formula.version)
@@ -168,10 +181,13 @@ struct HomebrewProvider: UpdateProvider {
             "brew", ["info", "--json=v2", "--cask", "--installed"], timeout: 120
         ), result.ok, let data = result.stdout.data(using: .utf8)
         else {
+            guard !Task.isCancelled else { return }
             caskApps.withLock { $0 = InstalledCaskApps() }
             return
         }
-        caskApps.withLock { $0 = installedCaskApps(from: data) }
+        let inventory = installedCaskApps(from: data)
+        guard !Task.isCancelled else { return }
+        caskApps.withLock { $0 = inventory }
     }
 
     static func installedCaskApps(from data: Data) -> InstalledCaskApps {

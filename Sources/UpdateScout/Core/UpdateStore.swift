@@ -25,6 +25,10 @@ final class UpdateStore: ObservableObject {
     /// Computed off the main actor once, because probing costs filesystem work.
     @Published private(set) var availableSources: [SourceOption] = []
 
+    @Published private(set) var reports: [ProviderReport] = []
+    @Published private(set) var scanSeconds: Double?
+    @Published private(set) var snapshotDate: Date?
+    private var priorResult = ScanResult()
     private var timer: Timer?
     private var scanTask: Task<Void, Never>?
     private var updateTask: Task<Void, Never>?
@@ -57,10 +61,10 @@ final class UpdateStore: ObservableObject {
     private var providerEnvironment = ProviderEnvironment()
 
     /// Every provider, in the order they're offered in Settings.
-    private var allProviders: [any UpdateProvider] {
+    private func allProviders(force: Bool = false) -> [any UpdateProvider] {
         [
             SystemUpdateProvider(),
-            HomebrewProvider(),
+            HomebrewProvider(forceRefresh: force),
             SparkleAppProvider(
                 ignoredBundleIDs: settings.ignoredBundleIDs,
                 deduplicateHomebrewCasks: settings.isEnabled(.homebrewCask),
@@ -88,6 +92,10 @@ final class UpdateStore: ObservableObject {
 
     init() {
         lastScan = settings.lastScanDate
+        if let snapshot = ScanCache.load(ScanSnapshot.self, from: ScanSnapshot.file) {
+            snapshotDate = snapshot.date
+            apply(ScanResult(items: snapshot.rows.map(\.item)), final: false)
+        }
         startTimer()
         probeAvailableSources()
 
@@ -124,7 +132,7 @@ final class UpdateStore: ObservableObject {
             let environment = await Shell.offPool { ProviderEnvironment.resolve() }
             guard let self else { return }
             await MainActor.run { self.providerEnvironment = environment }
-            let providers = await MainActor.run { self.allProviders }
+            let providers = await MainActor.run { self.allProviders() }
 
             let options = await Shell.offPool { () -> [SourceOption] in
                 var seen = Set<SourceKind>()
@@ -187,17 +195,25 @@ final class UpdateStore: ObservableObject {
 
     /// Cancel all provider tasks and terminate their active subprocesses.
     func cancelScan() {
+        guard isScanning else { return }
         scanTask?.cancel()
+        apply(priorResult, final: false)
+        reports = []
         scanTask = nil
         isScanning = false
         progressLabel = ""
     }
 
-    func refresh() {
+    func refresh() { refresh(force: true) }
+
+    private func refresh(force: Bool) {
         guard !isScanning, !isUpdating else { return }
         scanTask?.cancel()
         updateStates = [:]
         recoveryStates = [:]
+        priorResult = lastResult
+        reports = []
+        scanSeconds = nil
         isScanning = true
         progressLabel = "Preparing sources"
 
@@ -214,7 +230,7 @@ final class UpdateStore: ObservableObject {
                 self.providerEnvironment = environment
                 // The Homebrew provider is the only source of cask items, so it
                 // has to run whenever either of its two toggles is on.
-                return self.allProviders.filter { provider in
+                return self.allProviders(force: force).filter { provider in
                     if provider.kind == .homebrewFormula {
                         return self.settings.isEnabled(.homebrewFormula)
                             || self.settings.isEnabled(.homebrewCask)
@@ -228,23 +244,28 @@ final class UpdateStore: ObservableObject {
     }
 
     private func performScan(_ candidates: [any UpdateProvider]) async {
+        reports = []
         var collected = ScanResult()
         let usable = await Shell.offPool { candidates.filter(\.isAvailable) }
         guard !Task.isCancelled else { return }
 
-        // Homebrew remains the prerequisite for cask/Sparkle de-duplication.
-        if let homebrew = usable.first(where: { $0.kind == .homebrewFormula }) {
-            progressLabel = "Scanning Homebrew"
-            let result = await homebrew.scan()
-            guard !Task.isCancelled else { return }
-            collected = collected + result
-            apply(collected, final: false)
+        let start = ContinuousClock.now
+        var finished = Set<SourceKind>()
+        progressLabel = "0 of \(usable.count) sources"
+        await ScanScheduler.run(usable) { report in
+            reports.append(report)
+            finished.insert(report.kind)
+            if report.kind == .homebrewFormula { finished.insert(.homebrewCask) }
+            collected = collected + report.result
+            progressLabel = "\(reports.count) of \(usable.count) sources"
+            let pending = priorResult.items.filter { !finished.contains($0.source) }
+            apply(collected + ScanResult(items: pending), final: false)
         }
-
-        let remaining = usable.filter { $0.kind != .homebrewFormula }
-        collected = await scanConcurrently(remaining, appendingTo: collected)
         guard !Task.isCancelled else { return }
-
+        let elapsed = start.duration(to: .now).components
+        scanSeconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        snapshotDate = nil
+        priorResult = ScanResult()
         apply(collected, final: true)
         isScanning = false
         progressLabel = ""
@@ -253,43 +274,9 @@ final class UpdateStore: ObservableObject {
         let now = Date.now
         lastScan = now
         settings.lastScanDate = now
-    }
-
-    /// Independent providers run concurrently, capped to avoid launching every
-    /// package manager and network request on the machine at once.
-    private func scanConcurrently(
-        _ providers: [any UpdateProvider],
-        appendingTo initial: ScanResult,
-        limit: Int = 4
-    ) async -> ScanResult {
-        guard !providers.isEmpty else { return initial }
-        var collected = initial
-        var completed = 0
-        progressLabel = "0 of \(providers.count) sources"
-
-        await withTaskGroup(of: ScanResult.self) { group in
-            var iterator = providers.makeIterator()
-            for _ in 0..<min(limit, providers.count) {
-                guard let provider = iterator.next() else { break }
-                group.addTask { await provider.scan() }
-            }
-
-            while let result = await group.next() {
-                guard !Task.isCancelled else {
-                    group.cancelAll()
-                    break
-                }
-                collected = collected + result
-                completed += 1
-                progressLabel = "\(completed) of \(providers.count) sources"
-                apply(collected, final: false)
-
-                if let provider = iterator.next() {
-                    group.addTask { await provider.scan() }
-                }
-            }
+        if !collected.issues.contains(where: { $0.severity == .failed }) {
+            ScanCache.save(ScanSnapshot(date: now, items: items), to: ScanSnapshot.file)
         }
-        return collected
     }
 
     private func apply(_ result: ScanResult, final: Bool) {
@@ -349,9 +336,9 @@ final class UpdateStore: ObservableObject {
     /// Called when the menu opens — cheap if we scanned recently.
     func refreshIfStale(olderThan seconds: TimeInterval = 15 * 60) {
         guard !isScanning else { return }
-        guard hasCompletedScanThisLaunch else { refresh(); return }
-        guard let lastScan else { refresh(); return }
-        if Date.now.timeIntervalSince(lastScan) > seconds { refresh() }
+        guard hasCompletedScanThisLaunch else { refresh(force: false); return }
+        guard let lastScan else { refresh(force: false); return }
+        if Date.now.timeIntervalSince(lastScan) > seconds { refresh(force: false) }
     }
 
     // MARK: - Actions

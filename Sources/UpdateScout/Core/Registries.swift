@@ -175,11 +175,11 @@ enum Registries {
         return nil
     }
 
-    /// Current versions published by Homebrew's official API. The complete
-    /// catalog is fetched once per scan instead of issuing one request for every
-    /// installed formula. Caching is bypassed so this can close the brief gap in
-    /// which a release is public but the local Homebrew catalog is still stale.
-    static func homebrewFormulaVersions() async -> [String: String]? {
+    /// Automatic checks reuse the compact index for an hour. Manual checks
+    /// always revalidate, including for releases newer than local brew metadata.
+    static func homebrewFormulaVersions(force: Bool) async -> [String: String]? {
+        let cached = ScanCache.load(FormulaIndex.self, from: FormulaIndex.file)
+        if let cached, cached.fresh(at: .now, force: force) { return cached.versions }
         guard let url = URL(string: "https://formulae.brew.sh/api/formula.json") else {
             return nil
         }
@@ -189,12 +189,19 @@ enum Registries {
             timeoutInterval: 30
         )
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        if let tag = cached?.etag { request.setValue(tag, forHTTPHeaderField: "If-None-Match") }
         do {
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+            guard let http = response as? HTTPURLResponse else { return nil }
+            if http.statusCode == 304, var index = cached {
+                index.date = .now
+                ScanCache.save(index, to: FormulaIndex.file)
+                return index.versions
+            }
+            guard http.statusCode == 200,
                   let formulae = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
             else { return nil }
-            return formulae.reduce(into: [:]) { result, formula in
+            let versions = formulae.reduce(into: [String: String]()) { result, formula in
                 guard let name = formula["name"] as? String,
                       let versions = formula["versions"] as? [String: Any],
                       let stable = versions["stable"] as? String
@@ -202,6 +209,10 @@ enum Registries {
                 let revision = formula["revision"] as? Int ?? 0
                 result[name] = revision > 0 ? "\(stable)_\(revision)" : stable
             }
+            guard !versions.isEmpty else { return nil }
+            let index = FormulaIndex(date: .now, etag: http.value(forHTTPHeaderField: "ETag"), versions: versions)
+            ScanCache.save(index, to: FormulaIndex.file)
+            return versions
         } catch {
             return nil
         }
