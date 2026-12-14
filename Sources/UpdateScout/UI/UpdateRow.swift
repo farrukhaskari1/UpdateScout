@@ -78,6 +78,9 @@ struct UpdateRow: View {
             Text(item.latestVersion)
                 .font(Theme.Font.monoEmphasis)
                 .foregroundStyle(bumpColor)
+                .padding(.horizontal, Theme.Space.tight + 1)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(bumpColor.opacity(0.14)))
 
             if item.bump == .major {
                 Text("major")

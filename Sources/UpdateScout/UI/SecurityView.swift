@@ -3,27 +3,23 @@ import ScoutCore
 
 struct SecurityView: View {
     @EnvironmentObject private var store: UpdateStore
-    @State private var checking = false
-    @State private var findings: [Advisories.Finding] = []
-    @State private var status = ""
-    @State private var query: Task<Void, Never>?
+    @ObservedObject private var checks = SecurityChecks.shared
 
-    private var candidates: [Advisories.Candidate] {
-        Array(Set(store.items.compactMap(Advisories.Candidate.init))).sorted { $0.label < $1.label }
-    }
+    private var candidates: [Advisories.Candidate] { SecurityChecks.candidates(in: store.items) }
+    private var findings: [Advisories.Finding] { checks.findings(for: candidates) ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Package advisories").font(.title2.bold())
                 Spacer()
-                Button(checking ? "Checking…" : "Check with OSV") { start(candidates) }
-                    .disabled(checking || candidates.isEmpty || store.isScanning || store.snapshotDate != nil)
+                Button(checks.isChecking ? "Checking…" : "Check with OSV") { checks.start(candidates) }
+                    .disabled(checks.isChecking || candidates.isEmpty || store.isScanning || store.snapshotDate != nil)
             }
             Text("Checks installed versions in the current update list for npm, PyPI, RubyGems, crates.io and Packagist. This is a partial check. It excludes apps, macOS, Homebrew and packages without pending updates.")
             Text("Only the names, ecosystems and versions below are sent to api.osv.dev when you click Check with OSV.")
                 .foregroundStyle(.secondary)
-            if !status.isEmpty { Text(status).bold() }
+            if !checks.status.isEmpty { Text(checks.status).bold() }
             if store.isScanning || store.snapshotDate != nil || !store.hasCompletedScanThisLaunch {
                 Button("Run a fresh scan", action: store.refresh).disabled(store.isScanning || store.isUpdating)
             } else if candidates.isEmpty {
@@ -43,31 +39,9 @@ struct SecurityView: View {
             }
         }
         .padding()
-        .onChange(of: candidates) { _ in reset() }
-        .onDisappear { reset() }
-    }
-
-    private func reset() {
-        query?.cancel()
-        checking = false
-        status = ""
-        findings = []
-    }
-
-    private func start(_ batch: [Advisories.Candidate]) {
-        reset()
-        checking = true
-        query = Task {
-            do {
-                let matches = try await Advisories.query(batch)
-                guard !Task.isCancelled else { return }
-                findings = matches
-                status = "\(matches.count) advisory matches for \(batch.count) checked packages."
-            } catch {
-                guard !Task.isCancelled else { return }
-                status = "Incomplete OSV check. " + error.localizedDescription
-            }
-            checking = false
+        .onChange(of: candidates) { current in
+            // A check against a different package list no longer applies.
+            if let checked = checks.checked, checked != Set(current) { checks.reset() }
         }
     }
 }

@@ -10,15 +10,17 @@ struct InterfaceTests {
         let store = UpdateStore()
         let views: [(String, AnyView, CGFloat, CGFloat)] = [
             ("menu", AnyView(MenuView()), 420, 420),
-            ("dashboard", AnyView(DashboardView()), 760, 640),
+            ("dashboard", AnyView(DashboardView()), 900, 640),
+            ("home", AnyView(HomeView { _ in }), 700, 560),
             ("privacy", AnyView(PrivacyView()), 680, 520),
             ("history", AnyView(HistoryView()), 680, 520),
             ("security", AnyView(SecurityView()), 680, 520),
-            ("settings", AnyView(SettingsPane()), 680, 520)
+            ("settings", AnyView(SettingsPane()), 680, 520),
+            ("home-dark", AnyView(HomeView { _ in }), 700, 560)
         ]
         for (name, view, width, height) in views {
             let host = NSHostingView(rootView: view.environmentObject(store))
-            host.appearance = NSAppearance(named: .aqua)
+            host.appearance = NSAppearance(named: name.hasSuffix("-dark") ? .darkAqua : .aqua)
             host.frame = NSRect(x: 0, y: 0, width: width, height: height)
             host.layoutSubtreeIfNeeded()
             #expect(host.fittingSize.width.isFinite)

@@ -22,3 +22,15 @@ struct SourceOption: Identifiable, Sendable {
     let installed: Bool
     var id: SourceKind { kind }
 }
+
+extension Array where Element == UpdateItem {
+    /// A single command such as `rustup update` may represent several rows.
+    /// Update All should run it once, not once per reported toolchain.
+    var uniqueByCommand: [UpdateItem] {
+        var commands = Set<String>()
+        return filter { item in
+            guard let command = item.upgradeCommand else { return false }
+            return commands.insert(command).inserted
+        }
+    }
+}
